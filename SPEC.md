@@ -6,7 +6,8 @@ SHOULD and MAY are used as in RFC 2119.
 Version 0.2 settles the actor's text form (§2.4), adds presence (§2.7), the
 person's own verbs (§3.4), grants and a system's cap (§5), exit code 3 and the
 error codes (§6), and the conformance of actors and grants (§7). What 0.1
-defined keeps its meaning; nothing was removed.
+defined keeps its meaning; nothing was removed. 0.2.2 adds the envelope's
+`next` (§6.6).
 
 ## 1. Scope
 
@@ -116,10 +117,10 @@ scope is `*`. For example `agent:claude=irreversible@notes.*,files.open`.
 | `phase` | `phase`, `state` (`begin`, `done`, `failed`), `text` |
 | `progress` | `phase`, `percent` (0..1, or absent), `text` |
 | `log` | `level`, `text` |
-| `notice` | `text`, `hint` |
-| `error` | `code`, `text`, `hint` (the step that helps) |
+| `notice` | `text`, `hint`, `next` |
+| `error` | `code`, `text`, `hint` (the step that helps), `next` |
 | `data` | `data_kind`, `data` |
-| `result` | `exitCode`; and `actor`, `trace` |
+| `result` | `exitCode`; and `actor`, `trace`, `next` |
 
 6.2 The last line is `result`. Exit code 0 is done, 1 failed, 2 needs an
 answer (§3.3), 3 not ready: the system could not run it yet (what it waits
@@ -145,6 +146,13 @@ know.
 
 6.5 A description of the verbs is one object: `openas` (this version),
 `client`, `version`, `verbs`.
+
+6.6 What helps a caller go on MAY also be given as requests: `next`, a list of
+`{why, request}`. Each `request` is complete, in the form the system takes, and
+is sent as it is; `why` says in a line what it is for. An `error`'s `next` are
+its ways out (the request again with a word corrected, the description of what
+it asked for); a `notice`'s, what it suggests; a `result`'s, what usually
+follows. `hint` stays the step in words, for a step that is no request.
 
 ## 7. Conformance
 
