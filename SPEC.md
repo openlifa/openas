@@ -8,7 +8,7 @@ person's own verbs (§3.4), grants and a system's cap (§5), exit code 3 and the
 error codes (§6), and the conformance of actors and grants (§7). What 0.1
 defined keeps its meaning; nothing was removed. 0.2.2 adds the envelope's
 `next` (§6.6); 0.2.3 a grant's places (§5.6); 0.2.4 its end (§5.7); 0.2.5 its
-budget (§5.8).
+budget (§5.8); 0.2.6 approvers (§5.9).
 
 ## 1. Scope
 
@@ -101,7 +101,8 @@ every actor that acts for it (§2.3).
 2. the person's own (§3.4) is refused;
 3. within a grant the actor holds — in its scope, at its places (§5.6),
    before its end (§5.7), within its budget (§5.8), and of an effect no higher
-   than the grant's — runs without asking;
+   than the grant's — runs without asking; an approval (§5.9) lets nothing
+   run;
 4. otherwise runs or asks as §3.2 says.
 
 5.4 A grant is given by a present person and by no one else; an actor never
@@ -109,14 +110,15 @@ grants itself or what acts for it. A grant reaches no higher than the cap.
 
 5.5 The text form of a grant is
 `<actor>=<effect>[@<scope>,<scope>…][#<place>,<place>…][|<term>=<value>…]`; no
-scope is `*`, no place every place. A term is `until` (§5.7) or `runs`
-(§5.8), each at most once, in either order. A reader MUST
+scope is `*`, no place every place. A term is `until` (§5.7), `runs` (§5.8)
+or `answers` (§5.9), each at most once, in any order. A reader MUST
 NOT read a grant with a term it does not know: such a grant holds nothing,
 since a term only narrows it. For example
 `agent:claude=irreversible@notes.*,files.open`,
 `agent:claude=reversible@poster.*#poster/sky,poster/ground/house` or
 `agent:claude=reversible@notes.*|until=2026-12-22T09:00:00Z` or
-`agent:claude=reversible@poster.*|runs=20`.
+`agent:claude=reversible@poster.*|runs=20` or
+`agent:reviewer=irreversible@notes.*|answers=agent:writer`.
 
 5.6 A grant MAY name *places*: the parts of the system its verbs may change,
 each a path of words separated by `/` (a document, a node in it). A place
@@ -138,6 +140,18 @@ grant in the actor's list that holds it, and the system counts the run against
 that grant alone. A grant that has let `runs` requests run holds no more. The
 system says how many runs a grant has had; a grant whose count the system
 cannot tell is past its budget. A grant without `runs` has no budget.
+
+5.9 A grant with the term `answers` is an *approval*: its actor is an
+*approver*, which answers in the person's stead the question that a request
+within it asks (§3.2). The term's value is `*` or an actor in short form: the
+approval answers for requests of that actor and of every actor that acts for
+it, or for those of any actor. A request is within an approval as it is within
+a grant — its scope, places, end and effect — and its question may be answered
+by an actor that holds the approval (its actor or one that acts for it). An
+approver never answers a request of its own: not when the request's actor is
+the approver, acts for it, or is one the approver acts for. A verb that is the
+person's own (§3.4) is answered by no approver. An approval's budget (§5.8)
+counts the answers it gives. An approval is given as a grant is (§5.4).
 
 ## 6. The envelope
 
