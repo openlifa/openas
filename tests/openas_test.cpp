@@ -139,10 +139,44 @@ int main() {
         expect(at(sys_days{year{2026} / December / 22} + hours{9}) == D::ask) << "at its end";
         expect(openas::decide(drop, agent, false, openas::Cap{}, grants, {.place = "notes/today", .now = std::nullopt}) == D::ask) << "no time told";
         expect(openas::decide(drop, agent, false, openas::Cap{}, grants, "notes/today") == D::ask) << "0.2.3's form tells no time";
-        for (const auto* bad : {"agent:x=read|until=2026-12-22", "agent:x=read|until=2026-13-01T00:00:00Z", "agent:x=read|runs=3",
+        for (const auto* bad : {"agent:x=read|until=2026-12-22", "agent:x=read|until=2026-13-01T00:00:00Z", "agent:x=read|uses=3",
                                 "agent:x=read|until=2026-12-22T09:00:00Z|until=2026-12-23T09:00:00Z", "agent:x=read|"})
             expect(!openas::parse_grant(bad)) << bad;
         expect(openas::conformance::check(g).ok());
+    };
+
+    "a grant's budget: it lets so many requests run, counted against the first grant that holds each; a count not told is spent"_test = [] {
+        using D = openas::Decision;
+        const auto g = openas::parse_grant("agent:claude=irreversible@poster.*#poster/sky|runs=20").value();
+        expect(g.runs == std::optional<std::uint32_t>(20));
+        expect(openas::format(g) == "agent:claude=irreversible@poster.*#poster/sky|runs=20");
+        expect(openas::parse_grant("agent:claude=reversible|runs=2|until=2026-12-22T09:00:00Z") == openas::parse_grant("agent:claude=reversible|until=2026-12-22T09:00:00Z|runs=2"))
+            << "the terms in either order";
+        expect(openas::conformance::check(g).ok());
+        const openas::Verb paint{.name = "poster.clear", .summary = "Clear", .effect = openas::Effect::irreversible};
+        const auto agent = actor("agent:claude");
+        const std::vector<openas::Grant> grants{g};
+        const auto with = [&](std::span<const std::uint32_t> ran) {
+            return openas::decide(paint, agent, false, openas::Cap{}, grants, {.place = "poster/sky", .now = std::nullopt, .ran = ran});
+        };
+        const std::array<std::uint32_t, 1> nineteen{19}, twenty{20};
+        expect(with(nineteen) == D::run) << "the twentieth run";
+        expect(with(twenty) == D::ask) << "spent";
+        expect(with({}) == D::ask) << "a count the system cannot tell is spent";
+        // Two grants: the first holds until its budget is spent, then the second.
+        const std::vector<openas::Grant> two{g, openas::parse_grant("agent:claude=irreversible@poster.*").value()};
+        const auto first = openas::granted_by(paint, agent, false, openas::Cap{}, two, {.place = "poster/sky", .now = std::nullopt, .ran = nineteen});
+        const std::array<std::uint32_t, 2> spent{20, 0};
+        const auto second = openas::granted_by(paint, agent, false, openas::Cap{}, two, {.place = "poster/sky", .now = std::nullopt, .ran = spent});
+        expect(first == std::optional<std::size_t>(0) && second == std::optional<std::size_t>(1));
+        expect(!openas::granted_by(paint, actor("agent:other"), false, openas::Cap{}, two, {.place = "poster/sky", .now = std::nullopt, .ran = spent}))
+            << "no grant the actor holds";
+        // A grant without a budget reads no count.
+        const std::vector<openas::Grant> open{openas::parse_grant("agent:claude=irreversible@poster.*").value()};
+        expect(openas::decide(paint, agent, false, openas::Cap{}, open, {.place = "poster/sky", .now = std::nullopt, .ran = {}}) == D::run);
+        for (const auto* bad : {"agent:x=read|runs=0", "agent:x=read|runs=01", "agent:x=read|runs=-1", "agent:x=read|runs=", "agent:x=read|runs=2|runs=3",
+                                "agent:x=read|runs=4294967296", "agent:x=read|runs=2x"})
+            expect(!openas::parse_grant(bad)) << bad;
     };
 
     "the envelope's kinds and codes"_test = [] {

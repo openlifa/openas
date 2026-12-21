@@ -27,6 +27,7 @@ struct Grant {
     std::vector<std::string> scope{"*"};  // verb names, `prefix.*`, or `*`
     std::vector<std::string> places;      // paths of words (§5.6); none: every place
     std::optional<std::chrono::sys_seconds> until;  // its end (§5.7); none: it has none
+    std::optional<std::uint32_t> runs;               // its budget (§5.8): requests it lets run; none: no budget
 
     [[nodiscard]] bool covers(std::string_view verb) const;
     // Whether a request at `place` is at the grant's places (§5.6): held by one
@@ -35,6 +36,9 @@ struct Grant {
     // Whether a request decided at `now` is before the grant's end (§5.7). None:
     // the system cannot tell, past every end.
     [[nodiscard]] bool holds_at(std::optional<std::chrono::sys_seconds> now) const;
+    // Whether a grant that has let `ran` requests run is within its budget (§5.8). None: the system cannot tell,
+    // past every budget.
+    [[nodiscard]] bool within(std::optional<std::uint32_t> ran) const;
     bool operator==(const Grant&) const = default;
 };
 
@@ -58,6 +62,9 @@ enum class Decision : std::uint8_t {
 struct Context {
     std::optional<std::string_view> place;
     std::optional<std::chrono::sys_seconds> now;
+    // How many requests each grant has let run (§5.8), by its index in the grants decided over; a grant past the end
+    // of the list: the system cannot tell. Only grants with a budget read it.
+    std::span<const std::uint32_t> ran;
 };
 
 // What a system does with a request for `verb` from `actor` (§5.3). `present`
@@ -65,6 +72,11 @@ struct Context {
 // machine (§2.7) — never what the request says.
 [[nodiscard]] Decision decide(const Verb& verb, const Actor& actor, bool present, const Cap& cap,
                               std::span<const Grant> grants, const Context& context);
+// The grant a request runs within (§5.3 (3)): its index in `grants`, the first that holds the request, which the
+// system counts the run against (§5.8). None: no grant does (the request asks, runs or is refused by §5.3's other
+// rules).
+[[nodiscard]] std::optional<std::size_t> granted_by(const Verb& verb, const Actor& actor, bool present, const Cap& cap,
+                                                    std::span<const Grant> grants, const Context& context);
 // The same, told the place alone (0.2.3).
 [[nodiscard]] Decision decide(const Verb& verb, const Actor& actor, bool present, const Cap& cap,
                               std::span<const Grant> grants, std::optional<std::string_view> place = std::nullopt);

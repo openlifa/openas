@@ -61,6 +61,7 @@ Report check(const Grant& grant) {
         const std::string_view name = s.ends_with(".*") ? std::string_view(s).substr(0, s.size() - 2) : std::string_view(s);
         hold(s == "*" || verb_name(name), std::format("7.8 {}: {} is a verb name or a prefix of one", text, s));
     }
+    hold(!grant.runs || *grant.runs >= 1, std::format("7.8 {}: a budget is 1 run or more", text));
     for (const std::string& place : grant.places) {
         const bool words = !place.empty() && place.front() != '/' && place.back() != '/' && !place.contains("//") &&
                            std::ranges::all_of(place, [](char c) { return std::isalnum(static_cast<unsigned char>(c)) || std::string_view("/-_.@").contains(c); });
