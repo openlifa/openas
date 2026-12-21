@@ -26,6 +26,25 @@ bool Grant::reaches(std::optional<std::string_view> place) const {
     });
 }
 
+bool Grant::holds_at(std::optional<std::chrono::sys_seconds> now) const { return !until || (now && *now < *until); }
+
+std::string format_time(std::chrono::sys_seconds time) { return std::format("{:%Y-%m-%dT%H:%M:%SZ}", time); }
+
+std::optional<std::chrono::sys_seconds> parse_time(std::string_view text) {
+    // YYYY-MM-DDThh:mm:ssZ, every digit there.
+    if (text.size() != 20 || text[4] != '-' || text[7] != '-' || text[10] != 'T' || text[13] != ':' || text[16] != ':' || text[19] != 'Z') return std::nullopt;
+    const auto number = [&](std::size_t at, std::size_t length) -> std::optional<int> {
+        int value = 0;
+        const auto [end, error] = std::from_chars(text.data() + at, text.data() + at + length, value);
+        return error == std::errc{} && end == text.data() + at + length ? std::optional(value) : std::nullopt;
+    };
+    const auto year = number(0, 4), month = number(5, 2), day = number(8, 2), hour = number(11, 2), minute = number(14, 2), second = number(17, 2);
+    if (!year || !month || !day || !hour || !minute || !second || *hour > 23 || *minute > 59 || *second > 59) return std::nullopt;
+    const std::chrono::year_month_day date{std::chrono::year{*year}, std::chrono::month{static_cast<unsigned>(*month)}, std::chrono::day{static_cast<unsigned>(*day)}};
+    if (!date.ok()) return std::nullopt;
+    return std::chrono::sys_days{date} + std::chrono::hours{*hour} + std::chrono::minutes{*minute} + std::chrono::seconds{*second};
+}
+
 std::string format(const Grant& g) {
     std::string out = std::format("{}={}", format(g.actor), name(g.effect));
     if (!(g.scope.size() == 1 && g.scope[0] == "*"))
@@ -37,6 +56,7 @@ std::string format(const Grant& g) {
         out += i ? "," : "#";
         out += g.places[i];
     }
+    if (g.until) out += "|until=" + format_time(*g.until);
     return out;
 }
 
@@ -53,6 +73,22 @@ bool place_text(std::string_view place) {
 }  // namespace
 
 std::optional<Grant> parse_grant(std::string_view text) {
+    // Its terms come after the first '|', which nothing before them holds; a term this version does not know is
+    // a grant not read (§5.5).
+    std::optional<std::chrono::sys_seconds> until;
+    if (const auto bar = text.find('|'); bar != std::string_view::npos) {
+        for (auto terms = text.substr(bar + 1);;) {
+            const auto next = terms.find('|');
+            const auto term = terms.substr(0, next);
+            const auto equals = term.find('=');
+            if (equals == std::string_view::npos || term.substr(0, equals) != "until" || until) return std::nullopt;
+            until = parse_time(term.substr(equals + 1));
+            if (!until) return std::nullopt;
+            if (next == std::string_view::npos) break;
+            terms.remove_prefix(next + 1);
+        }
+        text = text.substr(0, bar);
+    }
     // Its places come after the last '#', which nothing before them holds.
     std::vector<std::string> places;
     if (const auto hash = text.rfind('#'); hash != std::string_view::npos) {
@@ -75,7 +111,7 @@ std::optional<Grant> parse_grant(std::string_view text) {
     auto actor = parse(text.substr(0, eq));
     auto effect = parse_effect(rest.substr(0, at));
     if (!actor || !effect) return std::nullopt;
-    Grant g{std::move(*actor), *effect, {}, std::move(places)};
+    Grant g{std::move(*actor), *effect, {}, std::move(places), until};
     if (at == std::string_view::npos) {
         g.scope = {"*"};
         return g;
@@ -92,13 +128,18 @@ std::optional<Grant> parse_grant(std::string_view text) {
 
 std::string_view name(Decision d) noexcept { return decisions[static_cast<std::size_t>(d)]; }
 
-Decision decide(const Verb& verb, const Actor& actor, bool present, const Cap& cap, std::span<const Grant> grants,
-                std::optional<std::string_view> place) {
+Decision decide(const Verb& verb, const Actor& actor, bool present, const Cap& cap, std::span<const Grant> grants, const Context& context) {
     if (present && actor.kind == Kind::person) return asks_first(verb.effect) ? Decision::ask : Decision::run;
     if (!cap.allows(verb.effect) || verb.person) return Decision::refuse;
     for (const Grant& g : grants)
-        if (verb.effect <= g.effect && g.covers(verb.name) && g.reaches(place) && acts_for(actor, g.actor)) return Decision::run;
+        if (verb.effect <= g.effect && g.covers(verb.name) && g.reaches(context.place) && g.holds_at(context.now) && acts_for(actor, g.actor))
+            return Decision::run;
     return asks_first(verb.effect) ? Decision::ask : Decision::run;
+}
+
+Decision decide(const Verb& verb, const Actor& actor, bool present, const Cap& cap, std::span<const Grant> grants,
+                std::optional<std::string_view> place) {
+    return decide(verb, actor, present, cap, grants, Context{.place = place, .now = std::nullopt});
 }
 
 }  // namespace openas
