@@ -18,14 +18,19 @@ struct Cap {
     bool operator==(const Cap&) const = default;
 };
 
-// `<actor>=<effect>[@<scope>,…]` (§5.5): verbs in scope, of an effect no
-// higher than `effect`, run for `actor` and its delegates without asking.
+// `<actor>=<effect>[@<scope>,…][#<place>,…]` (§5.5): verbs in scope, of an
+// effect no higher than `effect`, at its places, run for `actor` and its
+// delegates without asking.
 struct Grant {
     Actor                    actor;
     Effect                   effect = Effect::read;
     std::vector<std::string> scope{"*"};  // verb names, `prefix.*`, or `*`
+    std::vector<std::string> places;      // paths of words (§5.6); none: every place
 
     [[nodiscard]] bool covers(std::string_view verb) const;
+    // Whether a request at `place` is at the grant's places (§5.6): held by one
+    // of them, word by word. None: the system cannot tell, at none of them.
+    [[nodiscard]] bool reaches(std::optional<std::string_view> place) const;
     bool operator==(const Grant&) const = default;
 };
 
@@ -42,8 +47,9 @@ enum class Decision : std::uint8_t {
 
 // What a system does with a request for `verb` from `actor` (§5.3). `present`
 // is the system's own observation that the actor is the person, at the
-// machine (§2.7) — never what the request says.
+// machine (§2.7) — never what the request says. `place` is the place the
+// request changes, as the system tells it (§5.6); none: it cannot tell.
 [[nodiscard]] Decision decide(const Verb& verb, const Actor& actor, bool present, const Cap& cap,
-                              std::span<const Grant> grants);
+                              std::span<const Grant> grants, std::optional<std::string_view> place = std::nullopt);
 
 }  // namespace openas
