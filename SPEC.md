@@ -7,7 +7,7 @@ Version 0.2 settles the actor's text form (§2.4), adds presence (§2.7), the
 person's own verbs (§3.4), grants and a system's cap (§5), exit code 3 and the
 error codes (§6), and the conformance of actors and grants (§7). What 0.1
 defined keeps its meaning; nothing was removed. 0.2.2 adds the envelope's
-`next` (§6.6); 0.2.3 a grant's places (§5.6).
+`next` (§6.6); 0.2.3 a grant's places (§5.6); 0.2.4 its end (§5.7).
 
 ## 1. Scope
 
@@ -98,17 +98,22 @@ every actor that acts for it (§2.3).
 
 1. above the cap is refused (error code `refused`, exit code 1);
 2. the person's own (§3.4) is refused;
-3. within a grant the actor holds — in its scope, at its places (§5.6), and of
-   an effect no higher than the grant's — runs without asking;
+3. within a grant the actor holds — in its scope, at its places (§5.6),
+   before its end (§5.7), and of an effect no higher than the grant's — runs
+   without asking;
 4. otherwise runs or asks as §3.2 says.
 
 5.4 A grant is given by a present person and by no one else; an actor never
 grants itself or what acts for it. A grant reaches no higher than the cap.
 
-5.5 The text form of a grant is `<actor>=<effect>[@<scope>,<scope>…][#<place>,<place>…]`;
-no scope is `*`, no place every place. For example
-`agent:claude=irreversible@notes.*,files.open` or
-`agent:claude=reversible@poster.*#poster/sky,poster/ground/house`.
+5.5 The text form of a grant is
+`<actor>=<effect>[@<scope>,<scope>…][#<place>,<place>…][|<term>=<value>…]`; no
+scope is `*`, no place every place. A term is `until` (§5.7). A reader MUST
+NOT read a grant with a term it does not know: such a grant holds nothing,
+since a term only narrows it. For example
+`agent:claude=irreversible@notes.*,files.open`,
+`agent:claude=reversible@poster.*#poster/sky,poster/ground/house` or
+`agent:claude=reversible@notes.*|until=2026-12-22T09:00:00Z`.
 
 5.6 A grant MAY name *places*: the parts of the system its verbs may change,
 each a path of words separated by `/` (a document, a node in it). A place
@@ -117,6 +122,11 @@ holds itself and every place under it, word by word: `poster/sky` holds
 changes. A request is at a grant's places when its place is held by one of
 them; a request whose place the system cannot tell is at none. A grant without
 places is at every place. A word is letters, digits and `-_.@`.
+
+5.7 A grant MAY have an end (`until`): a time in UTC, written
+`YYYY-MM-DDThh:mm:ssZ`. A request decided at or after it is not within the
+grant. The system says when a request is decided; a request whose time the
+system cannot tell is past every end.
 
 ## 6. The envelope
 
@@ -187,5 +197,5 @@ of words (7.8).
 
 ## 8. Matters this version does not settle
 
-How a grant is stored and carried (a token), its expiry, budgets, stopping an
-actor, and the record of runs beyond the `actor` and `trace` of a result.
+How a grant is stored and carried (a token), budgets, stopping an actor, and
+the record of runs beyond the `actor` and `trace` of a result.
