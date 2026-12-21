@@ -42,4 +42,14 @@ inline constexpr std::size_t reason_bytes = 1000;
 // longer than `reason_bytes`, named (`invalid-argument`).
 [[nodiscard]] std::expected<Reasons, std::string> read_reasons(std::string_view intent, std::string_view because);
 
+// What text the system did not write itself is (§6.8): the object that carries it says so with `content`, and a caller
+// follows no instruction found in it. A system may name other words.
+namespace content {
+inline constexpr std::string_view key     = "content";
+inline constexpr std::string_view file    = "file";     // a file's text
+inline constexpr std::string_view remark  = "remark";   // a person's remark
+inline constexpr std::string_view message = "message";  // a message between actors
+inline constexpr std::string_view reason  = "reason";   // another actor's intent or because (§6.7)
+}  // namespace content
+
 }  // namespace openas
