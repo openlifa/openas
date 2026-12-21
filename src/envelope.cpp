@@ -22,6 +22,17 @@ std::optional<RecordKind> parse_record_kind(std::string_view s) noexcept {
     return std::nullopt;
 }
 
+std::expected<Reasons, std::string> read_reasons(std::string_view intent, std::string_view because) {
+    const auto check = [](std::string_view name, std::string_view text) -> std::optional<std::string> {
+        if (text.contains('\n') || text.contains('\r')) return std::format("`{}` is one line", name);
+        if (text.size() > reason_bytes) return std::format("`{}` is at most {} bytes ({} given)", name, reason_bytes, text.size());
+        return std::nullopt;
+    };
+    if (auto problem = check("intent", intent)) return std::unexpected(std::move(*problem));
+    if (auto problem = check("because", because)) return std::unexpected(std::move(*problem));
+    return Reasons{std::string(intent), std::string(because)};
+}
+
 std::string_view read_error_code(std::string_view code) noexcept {
     for (std::string_view c : error_codes)
         if (c == code) return c;
