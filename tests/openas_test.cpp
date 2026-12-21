@@ -128,15 +128,15 @@ int main() {
         using D = openas::Decision;
         using namespace std::chrono;
         const auto g = openas::parse_grant("agent:claude=irreversible@notes.*#notes/today|until=2026-12-22T09:00:00Z").value();
-        expect(g.until == sys_days{2026y / December / 22} + 9h);
+        expect(g.until == sys_days{year{2026} / December / 22} + hours{9});
         expect(openas::format(g) == "agent:claude=irreversible@notes.*#notes/today|until=2026-12-22T09:00:00Z");
         expect(openas::parse_grant(openas::format(g)) == g);
         const openas::Verb drop{.name = "notes.delete", .summary = "Delete", .effect = openas::Effect::irreversible};
         const auto agent = actor("agent:claude");
         const std::vector<openas::Grant> grants{g};
         const auto at = [&](sys_seconds now) { return openas::decide(drop, agent, false, openas::Cap{}, grants, {.place = "notes/today", .now = now}); };
-        expect(at(sys_days{2026y / December / 22} + 8h + 59min + 59s) == D::run);
-        expect(at(sys_days{2026y / December / 22} + 9h) == D::ask) << "at its end";
+        expect(at(sys_days{year{2026} / December / 22} + hours{8} + minutes{59} + seconds{59}) == D::run);
+        expect(at(sys_days{year{2026} / December / 22} + hours{9}) == D::ask) << "at its end";
         expect(openas::decide(drop, agent, false, openas::Cap{}, grants, {.place = "notes/today", .now = std::nullopt}) == D::ask) << "no time told";
         expect(openas::decide(drop, agent, false, openas::Cap{}, grants, "notes/today") == D::ask) << "0.2.3's form tells no time";
         for (const auto* bad : {"agent:x=read|until=2026-12-22", "agent:x=read|until=2026-13-01T00:00:00Z", "agent:x=read|runs=3",
