@@ -7,7 +7,8 @@ Version 0.2 settles the actor's text form (§2.4), adds presence (§2.7), the
 person's own verbs (§3.4), grants and a system's cap (§5), exit code 3 and the
 error codes (§6), and the conformance of actors and grants (§7). What 0.1
 defined keeps its meaning; nothing was removed. 0.2.2 adds the envelope's
-`next` (§6.6); 0.2.3 a grant's places (§5.6); 0.2.4 its end (§5.7).
+`next` (§6.6); 0.2.3 a grant's places (§5.6); 0.2.4 its end (§5.7); 0.2.5 its
+budget (§5.8).
 
 ## 1. Scope
 
@@ -99,8 +100,8 @@ every actor that acts for it (§2.3).
 1. above the cap is refused (error code `refused`, exit code 1);
 2. the person's own (§3.4) is refused;
 3. within a grant the actor holds — in its scope, at its places (§5.6),
-   before its end (§5.7), and of an effect no higher than the grant's — runs
-   without asking;
+   before its end (§5.7), within its budget (§5.8), and of an effect no higher
+   than the grant's — runs without asking;
 4. otherwise runs or asks as §3.2 says.
 
 5.4 A grant is given by a present person and by no one else; an actor never
@@ -108,12 +109,14 @@ grants itself or what acts for it. A grant reaches no higher than the cap.
 
 5.5 The text form of a grant is
 `<actor>=<effect>[@<scope>,<scope>…][#<place>,<place>…][|<term>=<value>…]`; no
-scope is `*`, no place every place. A term is `until` (§5.7). A reader MUST
+scope is `*`, no place every place. A term is `until` (§5.7) or `runs`
+(§5.8), each at most once, in either order. A reader MUST
 NOT read a grant with a term it does not know: such a grant holds nothing,
 since a term only narrows it. For example
 `agent:claude=irreversible@notes.*,files.open`,
 `agent:claude=reversible@poster.*#poster/sky,poster/ground/house` or
-`agent:claude=reversible@notes.*|until=2026-12-22T09:00:00Z`.
+`agent:claude=reversible@notes.*|until=2026-12-22T09:00:00Z` or
+`agent:claude=reversible@poster.*|runs=20`.
 
 5.6 A grant MAY name *places*: the parts of the system its verbs may change,
 each a path of words separated by `/` (a document, a node in it). A place
@@ -127,6 +130,14 @@ places is at every place. A word is letters, digits and `-_.@`.
 `YYYY-MM-DDThh:mm:ssZ`. A request decided at or after it is not within the
 grant. The system says when a request is decided; a request whose time the
 system cannot tell is past every end.
+
+5.8 A grant MAY have a budget (`runs`): how many requests it lets run without
+asking, a whole number of 1 or more, written in decimal without a sign or
+leading zeros. A request runs within a grant (§5.3 (3)) against the first
+grant in the actor's list that holds it, and the system counts the run against
+that grant alone. A grant that has let `runs` requests run holds no more. The
+system says how many runs a grant has had; a grant whose count the system
+cannot tell is past its budget. A grant without `runs` has no budget.
 
 ## 6. The envelope
 
@@ -197,5 +208,6 @@ of words (7.8).
 
 ## 8. Matters this version does not settle
 
-How a grant is stored and carried (a token), budgets, stopping an actor, and
+How a grant is stored and carried (a token) and where its count of runs is
+kept, budgets in units other than runs, stopping an actor, and
 the record of runs beyond the `actor` and `trace` of a result.

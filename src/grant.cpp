@@ -28,6 +28,8 @@ bool Grant::reaches(std::optional<std::string_view> place) const {
 
 bool Grant::holds_at(std::optional<std::chrono::sys_seconds> now) const { return !until || (now && *now < *until); }
 
+bool Grant::within(std::optional<std::uint32_t> ran) const { return !runs || (ran && *ran < *runs); }
+
 std::string format_time(std::chrono::sys_seconds time) { return std::format("{:%Y-%m-%dT%H:%M:%SZ}", time); }
 
 std::optional<std::chrono::sys_seconds> parse_time(std::string_view text) {
@@ -57,6 +59,7 @@ std::string format(const Grant& g) {
         out += g.places[i];
     }
     if (g.until) out += "|until=" + format_time(*g.until);
+    if (g.runs) out += std::format("|runs={}", *g.runs);
     return out;
 }
 
@@ -76,14 +79,26 @@ std::optional<Grant> parse_grant(std::string_view text) {
     // Its terms come after the first '|', which nothing before them holds; a term this version does not know is
     // a grant not read (§5.5).
     std::optional<std::chrono::sys_seconds> until;
+    std::optional<std::uint32_t> runs;
     if (const auto bar = text.find('|'); bar != std::string_view::npos) {
         for (auto terms = text.substr(bar + 1);;) {
             const auto next = terms.find('|');
             const auto term = terms.substr(0, next);
             const auto equals = term.find('=');
-            if (equals == std::string_view::npos || term.substr(0, equals) != "until" || until) return std::nullopt;
-            until = parse_time(term.substr(equals + 1));
-            if (!until) return std::nullopt;
+            if (equals == std::string_view::npos) return std::nullopt;
+            const auto key = term.substr(0, equals), value = term.substr(equals + 1);
+            if (key == "until" && !until) {
+                until = parse_time(value);
+                if (!until) return std::nullopt;
+            } else if (key == "runs" && !runs) {
+                // 1 or more, in decimal, no sign, no leading zero (§5.8).
+                std::uint32_t count = 0;
+                const auto [end, error] = std::from_chars(value.data(), value.data() + value.size(), count);
+                if (value.empty() || value.front() == '0' || error != std::errc{} || end != value.data() + value.size()) return std::nullopt;
+                runs = count;
+            } else {
+                return std::nullopt;
+            }
             if (next == std::string_view::npos) break;
             terms.remove_prefix(next + 1);
         }
@@ -111,7 +126,7 @@ std::optional<Grant> parse_grant(std::string_view text) {
     auto actor = parse(text.substr(0, eq));
     auto effect = parse_effect(rest.substr(0, at));
     if (!actor || !effect) return std::nullopt;
-    Grant g{std::move(*actor), *effect, {}, std::move(places), until};
+    Grant g{std::move(*actor), *effect, {}, std::move(places), until, runs};
     if (at == std::string_view::npos) {
         g.scope = {"*"};
         return g;
@@ -128,12 +143,21 @@ std::optional<Grant> parse_grant(std::string_view text) {
 
 std::string_view name(Decision d) noexcept { return decisions[static_cast<std::size_t>(d)]; }
 
+std::optional<std::size_t> granted_by(const Verb& verb, const Actor& actor, bool present, const Cap& cap, std::span<const Grant> grants, const Context& context) {
+    if ((present && actor.kind == Kind::person) || !cap.allows(verb.effect) || verb.person) return std::nullopt;
+    for (std::size_t index = 0; index < grants.size(); ++index) {
+        const Grant& g = grants[index];
+        const auto ran = index < context.ran.size() ? std::optional(context.ran[index]) : std::nullopt;
+        if (verb.effect <= g.effect && g.covers(verb.name) && g.reaches(context.place) && g.holds_at(context.now) && g.within(ran) && acts_for(actor, g.actor))
+            return index;
+    }
+    return std::nullopt;
+}
+
 Decision decide(const Verb& verb, const Actor& actor, bool present, const Cap& cap, std::span<const Grant> grants, const Context& context) {
     if (present && actor.kind == Kind::person) return asks_first(verb.effect) ? Decision::ask : Decision::run;
     if (!cap.allows(verb.effect) || verb.person) return Decision::refuse;
-    for (const Grant& g : grants)
-        if (verb.effect <= g.effect && g.covers(verb.name) && g.reaches(context.place) && g.holds_at(context.now) && acts_for(actor, g.actor))
-            return Decision::run;
+    if (granted_by(verb, actor, present, cap, grants, context)) return Decision::run;
     return asks_first(verb.effect) ? Decision::ask : Decision::run;
 }
 
