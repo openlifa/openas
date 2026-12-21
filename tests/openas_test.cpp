@@ -104,6 +104,26 @@ int main() {
         expect(openas::decide(open, alice, true, openas::Cap::none(), none) == D::run);
     };
 
+    "a grant's places: a request at one of them, word by word, runs; elsewhere, or where the system cannot tell, it asks"_test = [] {
+        using D = openas::Decision;
+        const auto g = openas::parse_grant("agent:claude=irreversible@poster.*#poster/sky,poster/ground/house").value();
+        expect(g.places == std::vector<std::string>{"poster/sky", "poster/ground/house"});
+        expect(openas::format(g) == "agent:claude=irreversible@poster.*#poster/sky,poster/ground/house");
+        expect(openas::format(openas::parse_grant("agent:claude=read#notes").value()) == "agent:claude=read#notes") << "every verb, at one place";
+        expect(g.reaches("poster/sky") && g.reaches("poster/sky/sun") && g.reaches("poster/ground/house"));
+        expect(!g.reaches("poster/skyline") && !g.reaches("poster/ground") && !g.reaches(std::nullopt));
+        expect(openas::parse_grant("agent:claude=read").value().reaches(std::nullopt)) << "no places: every place, told or not";
+        for (const auto* bad : {"agent:x=read#", "agent:x=read#a,", "agent:x=read#/a", "agent:x=read#a//b", "agent:x=read#a b"})
+            expect(!openas::parse_grant(bad)) << bad;
+        const openas::Verb drop{.name = "poster.remove", .summary = "Remove", .effect = openas::Effect::irreversible};
+        const auto agent = actor("agent:claude");
+        const std::vector<openas::Grant> grants{g};
+        expect(openas::decide(drop, agent, false, openas::Cap{}, grants, "poster/sky/sun") == D::run);
+        expect(openas::decide(drop, agent, false, openas::Cap{}, grants, "poster/ground") == D::ask);
+        expect(openas::decide(drop, agent, false, openas::Cap{}, grants) == D::ask) << "a place the system does not tell";
+        expect(openas::conformance::check(g).ok());
+    };
+
     "the envelope's kinds and codes"_test = [] {
         for (auto k : {openas::RecordKind::phase, openas::RecordKind::progress, openas::RecordKind::log, openas::RecordKind::notice,
                        openas::RecordKind::error, openas::RecordKind::data, openas::RecordKind::result})
@@ -129,6 +149,7 @@ int main() {
         expect(failed(openas::conformance::check(openas::Actor{openas::Kind::agent, "a b", {}}), "7.7"));
         expect(openas::conformance::check(openas::parse_grant("agent:x=read@notes.*").value()).ok());
         expect(failed(openas::conformance::check(openas::Grant{actor("agent:x"), openas::Effect::read, {"Notes"}}), "7.8"));
+        expect(failed(openas::conformance::check(openas::Grant{actor("agent:x"), openas::Effect::read, {"*"}, {"a//b"}}), "7.8"));
     };
 
     return static_cast<int>(cfg<>.run({.report_errors = true}));
