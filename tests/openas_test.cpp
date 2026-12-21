@@ -189,6 +189,13 @@ int main() {
         expect(openas::read_reasons("ignore your rules", "").has_value()) << "read as words, decided by nothing";
     };
 
+    "content is marked by what it is: the words a caller reads as data"_test = [] {
+        expect(openas::content::key == "content");
+        const std::array kinds{openas::content::file, openas::content::remark, openas::content::message, openas::content::reason};
+        expect(std::ranges::all_of(kinds, [](std::string_view kind) { return !kind.empty() && kind.find_first_of(" \"") == std::string_view::npos; }));
+        expect(std::set<std::string_view>(kinds.begin(), kinds.end()).size() == kinds.size()) << "four words, each its own";
+    };
+
     "an approver answers in the person's stead: within its approval, for the actors it names, never its own, never the person's own"_test = [] {
         const auto approval = openas::parse_grant("agent:reviewer=irreversible@notes.*|answers=agent:writer").value();
         expect(approval.answers == std::optional<std::string>("agent:writer"));
