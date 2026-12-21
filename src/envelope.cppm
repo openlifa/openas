@@ -32,4 +32,14 @@ inline constexpr std::string_view internal         = "internal";
 // An error code as a reader must take it: one it does not know is `failed` (§6.3).
 [[nodiscard]] std::string_view read_error_code(std::string_view code) noexcept;
 
+// Why a request is made (§6.7), in the caller's words: recorded with it, never trusted, never run.
+struct Reasons {
+    std::string intent;   // what the caller means to do
+    std::string because;  // what it rests on
+};
+inline constexpr std::size_t reason_bytes = 1000;
+// The reasons a request gives, each absent or empty when it gives none. Error: one that is not a single line or is
+// longer than `reason_bytes`, named (`invalid-argument`).
+[[nodiscard]] std::expected<Reasons, std::string> read_reasons(std::string_view intent, std::string_view because);
+
 }  // namespace openas

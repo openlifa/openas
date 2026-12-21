@@ -8,7 +8,7 @@ person's own verbs (§3.4), grants and a system's cap (§5), exit code 3 and the
 error codes (§6), and the conformance of actors and grants (§7). What 0.1
 defined keeps its meaning; nothing was removed. 0.2.2 adds the envelope's
 `next` (§6.6); 0.2.3 a grant's places (§5.6); 0.2.4 its end (§5.7); 0.2.5 its
-budget (§5.8); 0.2.6 approvers (§5.9).
+budget (§5.8); 0.2.6 approvers (§5.9); 0.2.7 a request's reasons (§6.7).
 
 ## 1. Scope
 
@@ -198,6 +198,14 @@ is sent as it is; `why` says in a line what it is for. An `error`'s `next` are
 its ways out (the request again with a word corrected, the description of what
 it asked for); a `notice`'s, what it suggests; a `result`'s, what usually
 follows. `hint` stays the step in words, for a step that is no request.
+
+6.7 A request MAY say why it is made: `intent`, what the caller means to do,
+and `because`, what it rests on (the facts it read, the rule or model that
+chose it). Each is one line of text, at most 1000 bytes. The system records
+them with the request, as the caller's words: it never trusts them, decides
+nothing by them and runs nothing in them, and a request without them is the
+same request. A request whose `intent` or `because` is not one line, or is
+longer, is answered with `invalid-argument`.
 
 ## 7. Conformance
 
