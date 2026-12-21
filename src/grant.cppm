@@ -28,6 +28,9 @@ struct Grant {
     std::vector<std::string> places;      // paths of words (§5.6); none: every place
     std::optional<std::chrono::sys_seconds> until;  // its end (§5.7); none: it has none
     std::optional<std::uint32_t> runs;               // its budget (§5.8): requests it lets run; none: no budget
+    // An approval (§5.9): whose requests' questions its actor answers in the person's stead — "*" (anyone's) or an
+    // actor's short form (that actor's and its delegates'). None: a grant that lets requests run.
+    std::optional<std::string> answers;
 
     [[nodiscard]] bool covers(std::string_view verb) const;
     // Whether a request at `place` is at the grant's places (§5.6): held by one
@@ -39,6 +42,9 @@ struct Grant {
     // Whether a grant that has let `ran` requests run is within its budget (§5.8). None: the system cannot tell,
     // past every budget.
     [[nodiscard]] bool within(std::optional<std::uint32_t> ran) const;
+    // Whether an approval answers for requests of `asking` (§5.9): its `answers` is `*`, or an actor `asking` is or
+    // acts for. False for a grant that is no approval.
+    [[nodiscard]] bool answers_for(const Actor& asking) const;
     bool operator==(const Grant&) const = default;
 };
 
@@ -77,6 +83,12 @@ struct Context {
 // rules).
 [[nodiscard]] std::optional<std::size_t> granted_by(const Verb& verb, const Actor& actor, bool present, const Cap& cap,
                                                     std::span<const Grant> grants, const Context& context);
+// The approval by which `answering` answers, in the person's stead, the question a request of `asking` for `verb`
+// asks (§5.9): its index in `grants`, the first that holds it, which the system counts the answer against. None: no
+// approval does — the request is not within one, the verb is the person's own or above the cap, or the answer would
+// be the asker's own.
+[[nodiscard]] std::optional<std::size_t> approved_by(const Verb& verb, const Actor& asking, const Actor& answering, const Cap& cap,
+                                                     std::span<const Grant> grants, const Context& context);
 // The same, told the place alone (0.2.3).
 [[nodiscard]] Decision decide(const Verb& verb, const Actor& actor, bool present, const Cap& cap,
                               std::span<const Grant> grants, std::optional<std::string_view> place = std::nullopt);

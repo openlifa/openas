@@ -30,6 +30,13 @@ bool Grant::holds_at(std::optional<std::chrono::sys_seconds> now) const { return
 
 bool Grant::within(std::optional<std::uint32_t> ran) const { return !runs || (ran && *ran < *runs); }
 
+bool Grant::answers_for(const Actor& asking) const {
+    if (!answers) return false;
+    if (*answers == "*") return true;
+    const auto named = parse(*answers);
+    return named && acts_for(asking, *named);
+}
+
 std::string format_time(std::chrono::sys_seconds time) { return std::format("{:%Y-%m-%dT%H:%M:%SZ}", time); }
 
 std::optional<std::chrono::sys_seconds> parse_time(std::string_view text) {
@@ -60,6 +67,7 @@ std::string format(const Grant& g) {
     }
     if (g.until) out += "|until=" + format_time(*g.until);
     if (g.runs) out += std::format("|runs={}", *g.runs);
+    if (g.answers) out += "|answers=" + *g.answers;
     return out;
 }
 
@@ -80,6 +88,7 @@ std::optional<Grant> parse_grant(std::string_view text) {
     // a grant not read (§5.5).
     std::optional<std::chrono::sys_seconds> until;
     std::optional<std::uint32_t> runs;
+    std::optional<std::string> answers;
     if (const auto bar = text.find('|'); bar != std::string_view::npos) {
         for (auto terms = text.substr(bar + 1);;) {
             const auto next = terms.find('|');
@@ -96,6 +105,11 @@ std::optional<Grant> parse_grant(std::string_view text) {
                 const auto [end, error] = std::from_chars(value.data(), value.data() + value.size(), count);
                 if (value.empty() || value.front() == '0' || error != std::errc{} || end != value.data() + value.size()) return std::nullopt;
                 runs = count;
+            } else if (key == "answers" && !answers) {
+                // `*`, or an actor in short form: a kind and a name, nothing it acts for (§5.9).
+                const auto named = value == "*" ? std::nullopt : parse(value);
+                if (value != "*" && (!named || !named->via.empty() || short_form(*named) != value)) return std::nullopt;
+                answers = std::string(value);
             } else {
                 return std::nullopt;
             }
@@ -126,7 +140,7 @@ std::optional<Grant> parse_grant(std::string_view text) {
     auto actor = parse(text.substr(0, eq));
     auto effect = parse_effect(rest.substr(0, at));
     if (!actor || !effect) return std::nullopt;
-    Grant g{std::move(*actor), *effect, {}, std::move(places), until, runs};
+    Grant g{std::move(*actor), *effect, {}, std::move(places), until, runs, std::move(answers)};
     if (at == std::string_view::npos) {
         g.scope = {"*"};
         return g;
@@ -148,7 +162,22 @@ std::optional<std::size_t> granted_by(const Verb& verb, const Actor& actor, bool
     for (std::size_t index = 0; index < grants.size(); ++index) {
         const Grant& g = grants[index];
         const auto ran = index < context.ran.size() ? std::optional(context.ran[index]) : std::nullopt;
-        if (verb.effect <= g.effect && g.covers(verb.name) && g.reaches(context.place) && g.holds_at(context.now) && g.within(ran) && acts_for(actor, g.actor))
+        if (!g.answers && verb.effect <= g.effect && g.covers(verb.name) && g.reaches(context.place) && g.holds_at(context.now) && g.within(ran) && acts_for(actor, g.actor))
+            return index;
+    }
+    return std::nullopt;
+}
+
+std::optional<std::size_t> approved_by(const Verb& verb, const Actor& asking, const Actor& answering, const Cap& cap, std::span<const Grant> grants,
+                                       const Context& context) {
+    if (verb.person || !cap.allows(verb.effect)) return std::nullopt;
+    // Never its own: the asker is the approver, one of its delegates, or one it acts for.
+    if (acts_for(asking, answering) || acts_for(answering, asking)) return std::nullopt;
+    for (std::size_t index = 0; index < grants.size(); ++index) {
+        const Grant& g = grants[index];
+        const auto ran = index < context.ran.size() ? std::optional(context.ran[index]) : std::nullopt;
+        if (g.answers && g.answers_for(asking) && verb.effect <= g.effect && g.covers(verb.name) && g.reaches(context.place) && g.holds_at(context.now) &&
+            g.within(ran) && acts_for(answering, g.actor))
             return index;
     }
     return std::nullopt;

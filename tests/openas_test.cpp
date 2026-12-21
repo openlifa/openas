@@ -179,6 +179,37 @@ int main() {
             expect(!openas::parse_grant(bad)) << bad;
     };
 
+    "an approver answers in the person's stead: within its approval, for the actors it names, never its own, never the person's own"_test = [] {
+        const auto approval = openas::parse_grant("agent:reviewer=irreversible@notes.*|answers=agent:writer").value();
+        expect(approval.answers == std::optional<std::string>("agent:writer"));
+        expect(openas::format(approval) == "agent:reviewer=irreversible@notes.*|answers=agent:writer");
+        expect(openas::conformance::check(approval).ok());
+        const openas::Verb drop{.name = "notes.delete", .summary = "Delete", .effect = openas::Effect::irreversible};
+        const auto writer = actor("agent:writer"), reviewer = actor("agent:reviewer");
+        const std::vector<openas::Grant> grants{approval};
+        const openas::Context none{};
+        // It lets nothing run: the writer's request still asks.
+        expect(openas::decide(drop, writer, false, openas::Cap{}, grants, none) == openas::Decision::ask);
+        expect(openas::approved_by(drop, writer, reviewer, openas::Cap{}, grants, none) == std::optional<std::size_t>(0)) << "the reviewer answers the writer's";
+        expect(openas::approved_by(drop, actor("agent:helper;via=agent:writer"), reviewer, openas::Cap{}, grants, none).has_value()) << "and its delegate's";
+        expect(openas::approved_by(drop, actor("agent:sub;via=agent:reviewer"), reviewer, openas::Cap{}, grants, none) == std::nullopt) << "not its own delegate's";
+        expect(openas::approved_by(drop, writer, actor("agent:other"), openas::Cap{}, grants, none) == std::nullopt) << "only its holder answers";
+        expect(openas::approved_by(drop, actor("agent:stranger"), reviewer, openas::Cap{}, grants, none) == std::nullopt) << "only for whom it names";
+        const openas::Verb push{.name = "notes.publish", .summary = "Publish", .effect = openas::Effect::external};
+        expect(openas::approved_by(push, writer, reviewer, openas::Cap{}, grants, none) == std::nullopt) << "not above its effect";
+        const openas::Verb pay{.name = "notes.pay", .summary = "Pay", .effect = openas::Effect::irreversible, .person = true};
+        expect(openas::approved_by(pay, writer, reviewer, openas::Cap{}, grants, none) == std::nullopt) << "never the person's own";
+        // `*`: anyone's but its own; a budget counts its answers.
+        const auto anyone = openas::parse_grant("agent:reviewer=irreversible@notes.*|answers=*|runs=1").value();
+        const std::vector<openas::Grant> counted{anyone};
+        const std::array<std::uint32_t, 1> fresh{0}, spent{1};
+        expect(openas::approved_by(drop, actor("agent:stranger"), reviewer, openas::Cap{}, counted, {.place = std::nullopt, .now = std::nullopt, .ran = fresh}).has_value());
+        expect(!openas::approved_by(drop, actor("agent:stranger"), reviewer, openas::Cap{}, counted, {.place = std::nullopt, .now = std::nullopt, .ran = spent}).has_value());
+        expect(!openas::approved_by(drop, reviewer, reviewer, openas::Cap{}, counted, {.place = std::nullopt, .now = std::nullopt, .ran = fresh}).has_value()) << "never itself";
+        for (const auto* bad : {"agent:x=read|answers=", "agent:x=read|answers=agent:a;via=person:p", "agent:x=read|answers=*|answers=*", "agent:x=read|answers=robot:r"})
+            expect(!openas::parse_grant(bad)) << bad;
+    };
+
     "the envelope's kinds and codes"_test = [] {
         for (auto k : {openas::RecordKind::phase, openas::RecordKind::progress, openas::RecordKind::log, openas::RecordKind::notice,
                        openas::RecordKind::error, openas::RecordKind::data, openas::RecordKind::result})
