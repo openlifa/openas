@@ -11,6 +11,6 @@ export import :envelope;
 export namespace openas {
 
 // The version of SPEC.md these declarations are.
-inline constexpr std::string_view version = "0.2";
+inline constexpr std::string_view version = "0.3";
 
 }  // namespace openas

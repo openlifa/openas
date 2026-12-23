@@ -227,6 +227,121 @@ int main() {
             expect(!openas::parse_grant(bad)) << bad;
     };
 
+    "the owner alone gives grants: a present person, or the agent a system was founded with"_test = [] {
+        const auto alice = actor("person:alice"), admin = actor("agent:admin");
+        expect(openas::is_owner(alice, true));
+        expect(!openas::is_owner(alice, false)) << "a person that is only named";
+        expect(!openas::is_owner(admin, false) && !openas::is_owner(actor("person:alice;via=person:bob"), true));
+        const std::optional<openas::Actor> agent_owner{admin};
+        expect(openas::is_owner(admin, false, agent_owner));
+        expect(!openas::is_owner(alice, true, agent_owner)) << "the person is not the owner there";
+        expect(!openas::is_owner(actor("agent:admin;via=person:alice"), false, agent_owner)) << "one that acts for another owns nothing";
+        expect(!openas::is_owner(actor("agent:other"), false, agent_owner) && !openas::is_owner(actor("agent"), false, {actor("agent")}));
+        expect(openas::is_owner(alice, true, {actor("person")}) && openas::is_owner(alice, true, {alice}) && !openas::is_owner(alice, true, {actor("person:bob")}));
+    };
+
+    "a grant by a name holds however the actor was started, no further than those who started it"_test = [] {
+        using D = openas::Decision;
+        const openas::Verb drop{.name = "notes.delete", .summary = "Delete", .effect = openas::Effect::irreversible};
+        const auto read = [](std::initializer_list<std::string_view> texts) {
+            std::vector<openas::Grant> out;
+            for (const auto text : texts) out.push_back(openas::parse_grant(text).value());
+            return out;
+        };
+        const auto at = [&](std::string_view who, const std::vector<openas::Grant>& grants) {
+            return openas::decide(drop, actor(who), false, openas::Cap{}, grants);
+        };
+        const auto dev = read({"agent:dev=irreversible@notes.*"});
+        expect(at("agent:dev", dev) == D::run && at("agent:dev;via=person:a", dev) == D::run) << "started by the owner: all of it";
+        expect(at("agent:dev;via=person:a,agent:lead", dev) == D::ask) << "its starter may not";
+        expect(at("agent:dev;via=person:a,agent:lead", read({"agent:dev=irreversible@notes.*", "agent:lead=reversible"})) == D::ask);
+        const auto both = read({"agent:dev=irreversible@notes.*", "agent:lead=irreversible@notes.delete"});
+        expect(at("agent:dev;via=person:a,agent:lead", both) == D::run);
+        expect(at("agent:dev;via=person:a,agent:mid,agent:lead", both) == D::ask) << "every one up to the owner";
+        expect(at("agent:dev;via=person:a,agent:lead,agent:mid", both) == D::run) << "what the lead has, the one between inherits";
+        expect(at("agent:dev;via=service:cron", dev) == D::ask) << "a starter that is not the owner needs the grant too";
+        expect(at("agent:sub;via=person:a,agent:lead", read({"agent:lead=irreversible"})) == D::run) << "what a starter has, what it starts has";
+
+        // The owner's word about exactly one actor, so started.
+        const auto exact = read({"agent:dev;via=person:a,agent:lead=irreversible@notes.*"});
+        expect(at("agent:dev;via=person:a,agent:lead", exact) == D::run) << "whatever its starter may";
+        expect(at("agent:x;via=person:a,agent:lead,agent:dev", exact) == D::run) << "and what it starts";
+        expect(at("agent:dev;via=person:b,agent:lead", exact) == D::ask && at("agent:lead;via=person:a", exact) == D::ask);
+        // It is found where a grant by name stands before it and does not let.
+        const auto ordered = read({"agent:dev=irreversible", "agent:dev;via=person:a,agent:lead=irreversible"});
+        expect(openas::granted_by(drop, actor("agent:dev;via=person:a,agent:lead"), false, openas::Cap{}, ordered, {}) == std::optional<std::size_t>(1));
+
+        // Where an agent owns the system, a person is one more actor in a chain.
+        const openas::Context founded{.owner = actor("agent:admin")};
+        expect(openas::decide(drop, actor("agent:dev;via=agent:admin"), false, openas::Cap{}, dev, founded) == D::run);
+        expect(openas::decide(drop, actor("agent:dev;via=person:a"), false, openas::Cap{}, dev, founded) == D::ask);
+        const openas::Verb open{.name = "notes.open", .summary = "Open", .effect = openas::Effect::read};
+        expect(openas::decide(drop, actor("agent:admin"), false, openas::Cap{}, {}, founded) == D::ask) << "it is asked, and answers";
+        expect(openas::decide(open, actor("agent:admin"), false, openas::Cap{}, {}, founded) == D::run);
+        expect(openas::decide(drop, actor("agent:admin"), false, openas::Cap{openas::Effect::reversible}, {}, founded) == D::refuse) << "the owner is under the cap";
+    };
+
+    "a budget is not made larger by being passed on"_test = [] {
+        using D = openas::Decision;
+        const openas::Verb drop{.name = "notes.delete", .summary = "Delete", .effect = openas::Effect::irreversible};
+        const std::vector<openas::Grant> grants{openas::parse_grant("agent:dev=irreversible").value(), openas::parse_grant("agent:lead=irreversible|runs=1").value()};
+        const auto dev = actor("agent:dev;via=person:a,agent:lead");
+        const std::array<std::uint32_t, 2> fresh{0, 0}, spent{0, 1};
+        const openas::Context first{.ran = fresh}, then{.ran = spent};
+        expect(openas::counted_against(drop, dev, false, openas::Cap{}, grants, first) == std::vector<std::size_t>{0, 1});
+        expect(openas::granted_by(drop, dev, false, openas::Cap{}, grants, first) == std::optional<std::size_t>(0));
+        expect(openas::decide(drop, dev, false, openas::Cap{}, grants, then) == D::ask) << "the starter's one run is used";
+        expect(openas::counted_against(drop, dev, false, openas::Cap{}, grants, then).empty());
+        // One grant for both is counted once.
+        const std::vector<openas::Grant> one{openas::parse_grant("agent:lead=irreversible|runs=1").value()};
+        expect(openas::counted_against(drop, dev, false, openas::Cap{}, one, {.ran = std::span(fresh).first(1)}) == std::vector<std::size_t>{0});
+    };
+
+    "an approver answers no more than those who started it may"_test = [] {
+        const openas::Verb drop{.name = "notes.delete", .summary = "Delete", .effect = openas::Effect::irreversible};
+        const auto writer = actor("agent:writer;via=person:a"), reviewer = actor("agent:reviewer;via=person:a,agent:lead");
+        const auto own = openas::parse_grant("agent:reviewer=irreversible|answers=agent:writer").value();
+        const auto leads = openas::parse_grant("agent:lead=irreversible|answers=*").value();
+        const std::vector<openas::Grant> alone{own}, both{own, leads};
+        expect(openas::approved_by(drop, writer, actor("agent:reviewer;via=person:a"), openas::Cap{}, alone, {}).has_value()) << "a name, however started";
+        expect(!openas::approved_by(drop, writer, reviewer, openas::Cap{}, alone, {}).has_value());
+        expect(openas::approved_by(drop, writer, reviewer, openas::Cap{}, both, {}) == std::optional<std::size_t>(0));
+        expect(openas::answer_counted_against(drop, writer, reviewer, openas::Cap{}, both, {}) == std::vector<std::size_t>{0, 1});
+    };
+
+    "a verb that only stops needs no grant and asks nothing"_test = [] {
+        using D = openas::Decision;
+        const openas::Verb stop{.name = "run.stop-all", .summary = "Stop everything", .effect = openas::Effect::irreversible, .stops = true};
+        const std::vector<openas::Grant> none;
+        for (const auto* who : {"agent:x;via=person:a,agent:y", "program", "person:a"}) {
+            expect(openas::decide(stop, actor(who), false, openas::Cap::none(), none) == D::run) << who;
+            expect(!openas::granted_by(stop, actor(who), false, openas::Cap{}, none, {}).has_value()) << who;
+        }
+        expect(openas::decide(stop, actor("person:a"), true, openas::Cap{}, none) == D::run);
+        expect(openas::conformance::check(std::span{&stop, 1}).ok());
+        openas::Verb mine = stop;
+        mine.person = true;
+        expect(failed(openas::conformance::check(std::span{&mine, 1}), "7.9"));
+    };
+
+    "a system's decisions give no actor more than its starter"_test = [] {
+        const std::array verbs{openas::Verb{.name = "notes.delete", .summary = "Delete", .effect = openas::Effect::irreversible, .options = {{.name = "yes", .flag = true}}, .answers = {"yes"}}};
+        const std::vector<openas::Grant> grants{openas::parse_grant("agent:dev=irreversible").value()};
+        const auto dev = actor("agent:dev;via=person:a,agent:lead");
+        const openas::conformance::Decides as_specified = [&](const openas::Verb& v, const openas::Actor& who) {
+            return openas::decide(v, who, false, openas::Cap{}, grants);
+        };
+        expect(openas::conformance::check_delegation(verbs, dev, grants, as_specified).ok());
+        // A system that reads a grant by name and asks nothing about the starter.
+        const openas::conformance::Decides by_name_only = [&](const openas::Verb&, const openas::Actor& who) {
+            return who.name == "dev" ? openas::Decision::run : openas::Decision::ask;
+        };
+        expect(failed(openas::conformance::check_delegation(verbs, dev, grants, by_name_only), "7.10"));
+        expect(openas::conformance::check_delegation(verbs, actor("agent:dev;via=person:a"), grants, by_name_only).ok()) << "started by the owner";
+        const std::vector<openas::Grant> exact{openas::parse_grant("agent:dev;via=person:a,agent:lead=irreversible").value()};
+        expect(openas::conformance::check_delegation(verbs, dev, exact, by_name_only).ok()) << "the owner's word about exactly it";
+    };
+
     "the envelope's kinds and codes"_test = [] {
         for (auto k : {openas::RecordKind::phase, openas::RecordKind::progress, openas::RecordKind::log, openas::RecordKind::notice,
                        openas::RecordKind::error, openas::RecordKind::data, openas::RecordKind::result})

@@ -4,7 +4,7 @@ Actors and what they do with a system: who did it and for whom, what effect it
 has, who may do it without asking, and how a run is reported.
 
 [![CI](https://github.com/openlifa/openas/actions/workflows/ci.yml/badge.svg?event=pull_request)](https://github.com/openlifa/openas/actions/workflows/ci.yml)
-[![spec](https://img.shields.io/badge/spec-0.2%20draft-blue)](SPEC.md)
+[![spec](https://img.shields.io/badge/spec-0.3%20draft-blue)](SPEC.md)
 [![mcpp-index](https://img.shields.io/badge/mcpp--index-openlifa.openas%200.2.1-orange)](https://github.com/mcpplibs/mcpp-index)
 [![code](https://img.shields.io/badge/code-Apache--2.0-green)](LICENSE)
 [![text](https://img.shields.io/badge/text-CC%20BY--SA%204.0-lightgrey)](LICENSE-SPEC)

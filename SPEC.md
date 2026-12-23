@@ -1,4 +1,4 @@
-# The openas specification, version 0.2
+# The openas specification, version 0.3
 
 Status: draft. This document is normative. The key words MUST, MUST NOT,
 SHOULD and MAY are used as in RFC 2119.
@@ -10,6 +10,12 @@ defined keeps its meaning; nothing was removed. 0.2.2 adds the envelope's
 `next` (§6.6); 0.2.3 a grant's places (§5.6); 0.2.4 its end (§5.7); 0.2.5 its
 budget (§5.8); 0.2.6 approvers (§5.9); 0.2.7 a request's reasons (§6.7); 0.2.8
 content marked (§6.8).
+
+Version 0.3 changes one meaning of 0.2: a grant whose actor has no chain holds
+for that name whoever started it (§5.2), no further than those who started it
+(§5.10); in 0.2 it held for an actor without a chain and those acting for it.
+Grants that name actors with their chains decide as before. It adds a system's
+owner (§5.4), passing on (§5.10) and stopping (§5.11).
 
 ## 1. Scope
 
@@ -30,7 +36,8 @@ agent a person started is `agent:planner;via=person:alice`; a helper that
 agent started is `agent:reader;via=person:alice,agent:planner`.
 
 2.3 Delegation only adds to the chain. An actor acts for every actor in its
-chain, and for no one else.
+chain, and for no one else. The last of its chain started it, and, the owner's
+word apart (§5.10), it may never do more than that one may.
 
 2.4 The text form is `<kind>[:<name>][;<key>=<value>]…`. A name is letters,
 digits and `-_.@`. The key `via` appears at most once; its value is one or
@@ -67,7 +74,8 @@ system decides presence; a request MUST NOT be able to claim it.
 A reader that meets an effect it does not know MUST treat it as `external`.
 
 3.2 A verb whose effect is `irreversible` or `external` asks before it runs,
-unless the one running it has already answered or holds a grant for it (§5).
+unless the one running it has already answered or holds a grant for it (§5),
+or the verb only stops (§5.11).
 
 3.3 A run that needs an answer no one present can give ends with exit code 2
 and names the option that answers it. It never waits.
@@ -81,33 +89,51 @@ reaches it.
 ## 4. Verbs
 
 A system describes each verb it offers: its name, a summary, its effect,
-whether it is the person's own, its arguments (by position), its options (by
-name; a flag takes no value) and the options that answer its questions.
+whether it is the person's own, whether it only stops (§5.11), its arguments
+(by position), its options (by name; a flag takes no value) and the options
+that answer its questions.
 
 ## 5. Grants
 
 5.1 A system MAY have a *cap*: the highest effect a verb may have and still be
 run for an actor other than a present person. A cap of `none` lets no such
-actor run any verb. A system's cap is set by whoever builds the system, and
-nothing at run time raises it.
+actor run any verb but one that only stops (§5.11). A system's cap is set by
+whoever builds the system, and nothing at run time raises it, the system's
+owner (§5.4) included.
 
 5.2 A *grant* names an actor, an effect and a scope: a list of verb names,
 where a name ending in `.*` covers the verbs beginning with what precedes the
-`*`, and `*` covers every verb. A grant holds for the actor it names and for
-every actor that acts for it (§2.3).
+`*`, and `*` covers every verb.
 
-5.3 For an actor other than a present person, a verb:
+A grant whose actor has no chain is a grant to a name: it holds for an actor of
+that kind and name, whoever started it. A grant whose actor has a chain holds
+for that actor, so started, and no other of its name. Either holds as well for
+every actor that acts for one it holds for (§2.3). What a grant holds for is let
+to run only as §5.10 says.
+
+5.3 For an actor other than a present person, a verb that does not only stop
+(§5.11):
 
 1. above the cap is refused (error code `refused`, exit code 1);
 2. the person's own (§3.4) is refused;
 3. within a grant the actor holds — in its scope, at its places (§5.6),
    before its end (§5.7), within its budget (§5.8), and of an effect no higher
-   than the grant's — runs without asking; an approval (§5.9) lets nothing
-   run;
+   than the grant's — and let to its whole chain (§5.10), runs without asking;
+   an approval (§5.9) lets nothing run;
 4. otherwise runs or asks as §3.2 says.
 
-5.4 A grant is given by a present person and by no one else; an actor never
-grants itself or what acts for it. A grant reaches no higher than the cap.
+5.4 A grant is given by the system's *owner* and by no one else: no other actor
+gives one, to itself, to what acts for it or to any other. The owner is a
+present person (§2.7), unless the system was founded with an agent, by its name,
+as its owner. Who owns a system is settled when it is founded, as its cap is; no
+request and no grant changes it. An actor that acts for another is not the
+owner.
+
+Where the owner is an agent, giving a grant and answering a question are that
+agent's and no person's own (§3.4): the system refuses them for every other
+actor, and §5.9 reads the owner for the person. The owner needs no grant: what
+it asks for runs, or asks as §3.2 says and it answers. A grant reaches no higher
+than the cap, and neither does an owner that is not a present person.
 
 5.5 The text form of a grant is
 `<actor>=<effect>[@<scope>,<scope>…][#<place>,<place>…][|<term>=<value>…]`; no
@@ -136,23 +162,59 @@ system cannot tell is past every end.
 
 5.8 A grant MAY have a budget (`runs`): how many requests it lets run without
 asking, a whole number of 1 or more, written in decimal without a sign or
-leading zeros. A request runs within a grant (§5.3 (3)) against the first
-grant in the actor's list that holds it, and the system counts the run against
-that grant alone. A grant that has let `runs` requests run holds no more. The
-system says how many runs a grant has had; a grant whose count the system
-cannot tell is past its budget. A grant without `runs` has no budget.
+leading zeros. A request runs within a grant (§5.3 (3)) against the first grant
+in the actor's list that holds it and lets it, and the system counts the run
+against that grant and those §5.10 names, and no other. A grant that has let
+`runs` requests run holds no more. The system says how many runs a grant has
+had; a grant whose count the system cannot tell is past its budget. A grant
+without `runs` has no budget.
 
 5.9 A grant with the term `answers` is an *approval*: its actor is an
-*approver*, which answers in the person's stead the question that a request
-within it asks (§3.2). The term's value is `*` or an actor in short form: the
-approval answers for requests of that actor and of every actor that acts for
-it, or for those of any actor. A request is within an approval as it is within
-a grant — its scope, places, end and effect — and its question may be answered
-by an actor that holds the approval (its actor or one that acts for it). An
-approver never answers a request of its own: not when the request's actor is
-the approver, acts for it, or is one the approver acts for. A verb that is the
-person's own (§3.4) is answered by no approver. An approval's budget (§5.8)
-counts the answers it gives. An approval is given as a grant is (§5.4).
+*approver*, which answers in the owner's stead (§5.4) the question that a
+request within it asks (§3.2). The term's value is `*` or an actor in short
+form: the approval answers for requests of an actor of that name, whoever
+started it, and of every actor that acts for one, or for those of any actor. A
+request is within an approval as it is within a grant — its scope, places, end
+and effect — and its question may be answered by an actor that holds the
+approval (its actor or one that acts for it). An approver never answers a
+request of its own: not when the request's actor is the approver, acts for it,
+or is one the approver acts for. A verb that is the person's own (§3.4) is
+answered by no approver. An approval's budget (§5.8) counts the answers it
+gives. An approval is given as a grant is (§5.4).
+
+5.10 Nobody starts an actor that may do more than it may itself. The *links* of
+an actor are the actor and each actor of its chain with the chain before it: of
+`agent:reader;via=person:alice,agent:planner` they are `person:alice`,
+`agent:planner;via=person:alice` and the actor itself. §5.3 (3) lets a request
+run only if, at the time it is decided, every link of its actor is let it: the
+link is the system's owner (§5.4), or holds a grant the request is within. What
+is taken from a starter is thereby taken at once from what it started.
+
+The one exception is the owner's word about exactly one actor: a grant that
+names a link with its chain lets that link whatever those before it hold.
+
+For example, with `agent:reader=irreversible@notes.*`,
+`agent:reader;via=person:alice` runs `notes.delete` without asking;
+`agent:reader;via=person:alice,agent:planner` asks, unless `agent:planner` holds
+a grant for it too, or the owner has granted
+`agent:reader;via=person:alice,agent:planner`.
+
+Whoever starts an actor MAY pass on less than it holds, and a system MAY pass on
+less by a rule of its own; what was not passed on is not let. Passing on is not
+giving (§5.4): it takes only from what the starter holds.
+
+An approver is bound the same way: it answers only what every link of it is let
+to answer.
+
+A run is counted (§5.8) against the grant it runs within and against the grant
+by which each link before it is let it, each grant once, and so is an answer: a
+budget is not made larger by being passed on.
+
+5.11 Stopping needs no grant. A system SHOULD let any actor stop what runs: a
+verb that only stops runs without asking for every actor, whatever its grants,
+its chain and the cap, and the system records who stopped what (§2.6). Such a
+verb ends what is running and removes nothing that was made or kept; it is no
+one's own (§3.4).
 
 ## 6. The envelope
 
@@ -230,15 +292,24 @@ descriptions, hints and ways out (§6.6).
 
 7.5 an answering option is one of the verb's options;
 
-7.6 a verb that asks first names the option that answers.
+7.6 a verb that asks first, and does not only stop, names the option that
+answers.
 
 `openas::conformance::check(actor)` holds that its text form reads back as
 the same actor (7.7), and `check(grant)` that a grant's text form reads back
 as the same grant, its scopes are names or `.*` prefixes and its places paths
-of words (7.8).
+of words (7.8). `check(verbs)` holds as well that a verb that only stops is not
+the person's own (7.9).
+
+`check_delegation(verbs, actor, grants, decides)` holds that a system's
+decisions give no link of an actor more than the one before it (7.10): of the
+verbs that ask first, none runs without asking for a link and not for the link
+before it, unless that one is the owner or a grant names the link with its
+chain.
 
 ## 8. Matters this version does not settle
 
 How a grant is stored and carried (a token) and where its count of runs is
-kept, budgets in units other than runs, stopping an actor, and
-the record of runs beyond the `actor` and `trace` of a result.
+kept, budgets in units other than runs, how what runs is stopped, how a system
+records what was passed on, and the record of runs beyond the `actor` and
+`trace` of a result.
