@@ -1,7 +1,11 @@
 # openas
 
-Actors and what they do with a system: who did it and for whom, what effect it
-has, who may do it without asking, and how a run is reported.
+Actors and what they do with a system: who did it and for whom, what effect it has, who may do it without asking, and
+how a run is reported.
+
+A standard of [OpenLifa](https://github.com/openlifa), for people, agents, programs and services alike. The
+specification, and its rules as C++ modules. Used by [openmui](https://github.com/openlifa/openmui) and
+[Luban OS](https://github.com/luban-os/luban).
 
 [![CI](https://github.com/openlifa/openas/actions/workflows/ci.yml/badge.svg?event=pull_request)](https://github.com/openlifa/openas/actions/workflows/ci.yml)
 [![spec](https://img.shields.io/badge/spec-0.3%20draft-blue)](SPEC.md)
@@ -9,19 +13,8 @@ has, who may do it without asking, and how a run is reported.
 [![code](https://img.shields.io/badge/code-Apache--2.0-green)](LICENSE)
 [![text](https://img.shields.io/badge/text-CC%20BY--SA%204.0-lightgrey)](LICENSE-SPEC)
 
-| | |
-|---|---|
-| [SPEC.md](SPEC.md) | the specification (normative) |
-| [src/](src/) | its C++ modules: `openas`, `openas.conformance` |
-| [tests/](tests/) | the modules' tests |
-
-```toml
-[dependencies]
-openlifa.openas = "0.2.8"
-```
-
 ```cpp
-import openas;
+import openas;                    // [dependencies] openlifa.openas = "0.2.8"
 
 auto alice = *openas::parse("person:alice");
 auto agent = openas::delegate(alice, openas::Kind::agent, "claude");
@@ -32,11 +25,23 @@ openas::Grant grant = *openas::parse_grant("agent:claude;via=person:alice=irreve
 openas::decide(drop, agent, false, {}, {&grant, 1});   // Decision::run; without the grant, ask
 ```
 
-Used by [openmui](https://github.com/openlifa/openmui).
+| Path | What it holds |
+|---|---|
+| [SPEC.md](SPEC.md) | the specification (normative): actors, effects, verbs, grants, the envelope of a report |
+| [src/](src/) | the modules: `openas`, `openas.conformance`, and both as `openas.sdk` ([the package](docs/package.md)) |
 
-A program imports `openas`, `openas.conformance` or, for both, `openas.sdk`: [docs/package.md](docs/package.md).
+## What it is not
+
+- Not a proof of who somebody is: a system says how it knows an actor, and that holds as far as its boundary does.
+- Not what holds a program: it decides what may be done; an environment keeps it from doing the rest.
+
+## Build and test
+
+```bash
+mcpp test
+```
 
 ## License
 
-Code: [Apache-2.0](LICENSE). The specification text: [CC BY-SA 4.0](LICENSE-SPEC).
+The code is [Apache-2.0](LICENSE), the specification's text [CC BY-SA 4.0](LICENSE-SPEC).
 Copyright 2026 OpenLifa & Sunrisepeak.
