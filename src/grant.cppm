@@ -1,5 +1,5 @@
-// openas:grant — who may run what without asking, under a system's cap
-// (SPEC.md §5), and the decision for one request.
+// openas:grant — who owns a system, who may run what without asking under its
+// cap, and the decision for one request (SPEC.md §5).
 export module openas:grant;
 
 import std;
@@ -20,7 +20,7 @@ struct Cap {
 
 // `<actor>=<effect>[@<scope>,…][#<place>,…]` (§5.5): verbs in scope, of an
 // effect no higher than `effect`, at its places, run for `actor` and its
-// delegates without asking.
+// delegates without asking, as far as those who started them may too (§5.10).
 struct Grant {
     Actor                    actor;
     Effect                   effect = Effect::read;
@@ -32,6 +32,9 @@ struct Grant {
     // actor's short form (that actor's and its delegates'). None: a grant that lets requests run.
     std::optional<std::string> answers;
 
+    // Whether it is a grant of `asking` (§5.2): an actor without a chain is a name, which `asking` or one of its
+    // chain has, whoever started it; an actor with a chain is that one, which `asking` is or acts for.
+    [[nodiscard]] bool holds_for(const Actor& asking) const;
     [[nodiscard]] bool covers(std::string_view verb) const;
     // Whether a request at `place` is at the grant's places (§5.6): held by one
     // of them, word by word. None: the system cannot tell, at none of them.
@@ -42,8 +45,8 @@ struct Grant {
     // Whether a grant that has let `ran` requests run is within its budget (§5.8). None: the system cannot tell,
     // past every budget.
     [[nodiscard]] bool within(std::optional<std::uint32_t> ran) const;
-    // Whether an approval answers for requests of `asking` (§5.9): its `answers` is `*`, or an actor `asking` is or
-    // acts for. False for a grant that is no approval.
+    // Whether an approval answers for requests of `asking` (§5.9): its `answers` is `*`, or a name that `asking` or
+    // one of its chain has. False for a grant that is no approval.
     [[nodiscard]] bool answers_for(const Actor& asking) const;
     bool operator==(const Grant&) const = default;
 };
@@ -71,24 +74,38 @@ struct Context {
     // How many requests each grant has let run (§5.8), by its index in the grants decided over; a grant past the end
     // of the list: the system cannot tell. Only grants with a budget read it.
     std::span<const std::uint32_t> ran;
+    // The system's owner (§5.4), as it was founded: an agent by its name, or a person. None: a person.
+    std::optional<Actor> owner{};
 };
 
-// What a system does with a request for `verb` from `actor` (§5.3). `present`
+// Whether `actor` is the system's owner, who alone gives grants (§5.4): nothing before it in a chain, and a person
+// only where the system observes it present (§2.7). `owner` is as in `Context`.
+[[nodiscard]] bool is_owner(const Actor& actor, bool present, const std::optional<Actor>& owner = std::nullopt);
+
+// What a system does with a request for `verb` from `actor` (§5.3, §5.10, §5.11). `present`
 // is the system's own observation that the actor is the person, at the
 // machine (§2.7) — never what the request says.
 [[nodiscard]] Decision decide(const Verb& verb, const Actor& actor, bool present, const Cap& cap,
                               std::span<const Grant> grants, const Context& context);
-// The grant a request runs within (§5.3 (3)): its index in `grants`, the first that holds the request, which the
-// system counts the run against (§5.8). None: no grant does (the request asks, runs or is refused by §5.3's other
-// rules).
+// The grant a request runs within (§5.3 (3)): its index in `grants`, the first that holds the request and that
+// those who started the actor let (§5.10). None: no grant does (the request asks, runs or is refused by §5.3's
+// other rules).
 [[nodiscard]] std::optional<std::size_t> granted_by(const Verb& verb, const Actor& actor, bool present, const Cap& cap,
                                                     std::span<const Grant> grants, const Context& context);
+// The grants the system counts that run against (§5.8, §5.10), each once: the one of `granted_by` first, then those
+// by which the actors before it are let. Empty where `granted_by` is none.
+[[nodiscard]] std::vector<std::size_t> counted_against(const Verb& verb, const Actor& actor, bool present, const Cap& cap,
+                                                       std::span<const Grant> grants, const Context& context);
 // The approval by which `answering` answers, in the person's stead, the question a request of `asking` for `verb`
-// asks (§5.9): its index in `grants`, the first that holds it, which the system counts the answer against. None: no
-// approval does — the request is not within one, the verb is the person's own or above the cap, or the answer would
-// be the asker's own.
+// asks (§5.9): its index in `grants`, the first that holds it and that those who started the answering actor let
+// (§5.10). None: no approval does — the request is not within one, the verb is the person's own or above the cap, or
+// the answer would be the asker's own.
 [[nodiscard]] std::optional<std::size_t> approved_by(const Verb& verb, const Actor& asking, const Actor& answering, const Cap& cap,
                                                      std::span<const Grant> grants, const Context& context);
+// The approvals the system counts that answer against, as `counted_against` for a run.
+[[nodiscard]] std::vector<std::size_t> answer_counted_against(const Verb& verb, const Actor& asking, const Actor& answering,
+                                                              const Cap& cap, std::span<const Grant> grants,
+                                                              const Context& context);
 // The same, told the place alone (0.2.3).
 [[nodiscard]] Decision decide(const Verb& verb, const Actor& actor, bool present, const Cap& cap,
                               std::span<const Grant> grants, std::optional<std::string_view> place = std::nullopt);

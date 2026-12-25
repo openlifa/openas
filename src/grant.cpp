@@ -8,7 +8,91 @@ namespace {
 
 constexpr std::array<std::string_view, 3> decisions{"run", "ask", "refuse"};
 
+// `a` or one of its chain has this name (§5.2).
+bool has_name(const Actor& a, const Actor& named) {
+    const auto wanted = short_form(named);
+    return short_form(a) == wanted || std::ranges::contains(a.via, wanted);
+}
+
+// The actor that started `a`: the last of its chain, with the chain before it. None: the chain does not read.
+std::optional<Actor> starter(const Actor& a) {
+    auto from = parse(a.via.back());
+    if (from) from->via.assign(a.via.begin(), a.via.end() - 1);
+    return from;
+}
+
+// A link of a chain that is the system's owner (§5.4): it heads the chain.
+bool owns(const Actor& a, const std::optional<Actor>& owner) {
+    if (!a.via.empty()) return false;
+    if (!owner) return a.kind == Kind::person;
+    if (owner->name.empty()) return a.kind == Kind::person && owner->kind == Kind::person;
+    return a.kind == owner->kind && a.name == owner->name;
+}
+
+// The first grant that `fits` the request and by which `actor` is let it (§5.10): one that names it with its chain, or
+// one it holds while the actor that started it is let too. `used` gets that grant and those that let the ones before.
+template <class Fits>
+std::optional<std::size_t> let_by(const Actor& actor, std::span<const Grant> grants, const Fits& fits,
+                                  const std::optional<Actor>& owner, std::vector<std::size_t>& used) {
+    std::optional<bool> above;  // whether the one that started it is let, asked once
+    std::vector<std::size_t> theirs;
+    for (std::size_t index = 0; index < grants.size(); ++index) {
+        const Grant& g = grants[index];
+        if (!fits(g, index) || !g.holds_for(actor)) continue;
+        const bool exact = !actor.via.empty() && g.actor == actor;
+        if (!exact) {
+            if (!above) {
+                above = actor.via.empty();
+                if (!actor.via.empty())
+                    if (const auto from = starter(actor)) above = owns(*from, owner) || let_by(*from, grants, fits, owner, theirs).has_value();
+            }
+            if (!*above) continue;
+        }
+        used.push_back(index);
+        if (!exact)
+            for (const std::size_t other : theirs)
+                if (!std::ranges::contains(used, other)) used.push_back(other);
+        return index;
+    }
+    return std::nullopt;
+}
+
+// The grants a run of `verb` for `actor` goes by; empty: none.
+std::vector<std::size_t> run_by(const Verb& verb, const Actor& actor, bool present, const Cap& cap, std::span<const Grant> grants,
+                                const Context& context) {
+    std::vector<std::size_t> used;
+    if (verb.stops || (present && actor.kind == Kind::person) || !cap.allows(verb.effect) || verb.person) return used;
+    const auto fits = [&](const Grant& g, std::size_t index) {
+        const auto ran = index < context.ran.size() ? std::optional(context.ran[index]) : std::nullopt;
+        return !g.answers && verb.effect <= g.effect && g.covers(verb.name) && g.reaches(context.place) && g.holds_at(context.now) && g.within(ran);
+    };
+    let_by(actor, grants, fits, context.owner, used);
+    return used;
+}
+
+// The approvals an answer of `answering` to `asking` goes by; empty: none.
+std::vector<std::size_t> answer_by(const Verb& verb, const Actor& asking, const Actor& answering, const Cap& cap,
+                                   std::span<const Grant> grants, const Context& context) {
+    std::vector<std::size_t> used;
+    if (verb.stops || verb.person || !cap.allows(verb.effect)) return used;
+    // Never its own: the asker is the approver, one of its delegates, or one it acts for.
+    if (acts_for(asking, answering) || acts_for(answering, asking)) return used;
+    const auto fits = [&](const Grant& g, std::size_t index) {
+        const auto ran = index < context.ran.size() ? std::optional(context.ran[index]) : std::nullopt;
+        return g.answers && g.answers_for(asking) && verb.effect <= g.effect && g.covers(verb.name) && g.reaches(context.place) &&
+               g.holds_at(context.now) && g.within(ran);
+    };
+    let_by(answering, grants, fits, context.owner, used);
+    return used;
+}
+
 }  // namespace
+
+bool Grant::holds_for(const Actor& asking) const { return actor.via.empty() ? has_name(asking, actor) : acts_for(asking, actor); }
+
+bool is_owner(const Actor& actor, bool present, const std::optional<Actor>& owner) {
+    return owns(actor, owner) && (present || actor.kind != Kind::person);
+}
 
 bool Grant::covers(std::string_view verb) const {
     return std::ranges::any_of(scope, [&](const std::string& s) {
@@ -34,7 +118,7 @@ bool Grant::answers_for(const Actor& asking) const {
     if (!answers) return false;
     if (*answers == "*") return true;
     const auto named = parse(*answers);
-    return named && acts_for(asking, *named);
+    return named && has_name(asking, *named);
 }
 
 std::string format_time(std::chrono::sys_seconds time) { return std::format("{:%Y-%m-%dT%H:%M:%SZ}", time); }
@@ -158,32 +242,28 @@ std::optional<Grant> parse_grant(std::string_view text) {
 std::string_view name(Decision d) noexcept { return decisions[static_cast<std::size_t>(d)]; }
 
 std::optional<std::size_t> granted_by(const Verb& verb, const Actor& actor, bool present, const Cap& cap, std::span<const Grant> grants, const Context& context) {
-    if ((present && actor.kind == Kind::person) || !cap.allows(verb.effect) || verb.person) return std::nullopt;
-    for (std::size_t index = 0; index < grants.size(); ++index) {
-        const Grant& g = grants[index];
-        const auto ran = index < context.ran.size() ? std::optional(context.ran[index]) : std::nullopt;
-        if (!g.answers && verb.effect <= g.effect && g.covers(verb.name) && g.reaches(context.place) && g.holds_at(context.now) && g.within(ran) && acts_for(actor, g.actor))
-            return index;
-    }
-    return std::nullopt;
+    const auto used = run_by(verb, actor, present, cap, grants, context);
+    return used.empty() ? std::nullopt : std::optional(used.front());
+}
+
+std::vector<std::size_t> counted_against(const Verb& verb, const Actor& actor, bool present, const Cap& cap, std::span<const Grant> grants,
+                                         const Context& context) {
+    return run_by(verb, actor, present, cap, grants, context);
 }
 
 std::optional<std::size_t> approved_by(const Verb& verb, const Actor& asking, const Actor& answering, const Cap& cap, std::span<const Grant> grants,
                                        const Context& context) {
-    if (verb.person || !cap.allows(verb.effect)) return std::nullopt;
-    // Never its own: the asker is the approver, one of its delegates, or one it acts for.
-    if (acts_for(asking, answering) || acts_for(answering, asking)) return std::nullopt;
-    for (std::size_t index = 0; index < grants.size(); ++index) {
-        const Grant& g = grants[index];
-        const auto ran = index < context.ran.size() ? std::optional(context.ran[index]) : std::nullopt;
-        if (g.answers && g.answers_for(asking) && verb.effect <= g.effect && g.covers(verb.name) && g.reaches(context.place) && g.holds_at(context.now) &&
-            g.within(ran) && acts_for(answering, g.actor))
-            return index;
-    }
-    return std::nullopt;
+    const auto used = answer_by(verb, asking, answering, cap, grants, context);
+    return used.empty() ? std::nullopt : std::optional(used.front());
+}
+
+std::vector<std::size_t> answer_counted_against(const Verb& verb, const Actor& asking, const Actor& answering, const Cap& cap,
+                                                std::span<const Grant> grants, const Context& context) {
+    return answer_by(verb, asking, answering, cap, grants, context);
 }
 
 Decision decide(const Verb& verb, const Actor& actor, bool present, const Cap& cap, std::span<const Grant> grants, const Context& context) {
+    if (verb.stops) return Decision::run;
     if (present && actor.kind == Kind::person) return asks_first(verb.effect) ? Decision::ask : Decision::run;
     if (!cap.allows(verb.effect) || verb.person) return Decision::refuse;
     if (granted_by(verb, actor, present, cap, grants, context)) return Decision::run;

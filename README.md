@@ -1,27 +1,20 @@
 # openas
 
-Actors and what they do with a system: who did it and for whom, what effect it
-has, who may do it without asking, and how a run is reported.
+Actors and what they do with a system: who did it and for whom, what effect it has, who may do it without asking, and
+how a run is reported.
+
+A standard of [OpenLifa](https://github.com/openlifa), for people, agents, programs and services alike. The
+specification, and its rules as C++ modules. Used by [openmui](https://github.com/openlifa/openmui) and
+[Luban OS](https://github.com/luban-os/luban).
 
 [![CI](https://github.com/openlifa/openas/actions/workflows/ci.yml/badge.svg?event=pull_request)](https://github.com/openlifa/openas/actions/workflows/ci.yml)
-[![spec](https://img.shields.io/badge/spec-0.2%20draft-blue)](SPEC.md)
-[![mcpp-index](https://img.shields.io/badge/mcpp--index-openlifa.openas%200.2.1-orange)](https://github.com/mcpplibs/mcpp-index)
+[![spec](https://img.shields.io/badge/spec-0.3%20draft-blue)](SPEC.md)
+[![mcpp-index](https://img.shields.io/badge/mcpp--index-openlifa.openas%200.2.8-orange)](https://github.com/mcpplibs/mcpp-index)
 [![code](https://img.shields.io/badge/code-Apache--2.0-green)](LICENSE)
 [![text](https://img.shields.io/badge/text-CC%20BY--SA%204.0-lightgrey)](LICENSE-SPEC)
 
-| | |
-|---|---|
-| [SPEC.md](SPEC.md) | the specification (normative) |
-| [src/](src/) | its C++ modules: `openas`, `openas.conformance` |
-| [tests/](tests/) | the modules' tests |
-
-```toml
-[dependencies]
-openlifa.openas = "0.2.1"
-```
-
 ```cpp
-import openas;
+import openas;                    // [dependencies] openlifa.openas = "0.2.8"
 
 auto alice = *openas::parse("person:alice");
 auto agent = openas::delegate(alice, openas::Kind::agent, "claude");
@@ -32,46 +25,23 @@ openas::Grant grant = *openas::parse_grant("agent:claude;via=person:alice=irreve
 openas::decide(drop, agent, false, {}, {&grant, 1});   // Decision::run; without the grant, ask
 ```
 
-Used by [openmui](https://github.com/openlifa/openmui).
+| Path | What it holds |
+|---|---|
+| [SPEC.md](SPEC.md) | the specification (normative): actors, effects, verbs, grants, the envelope of a report |
+| [src/](src/) | the modules: `openas`, `openas.conformance`, and both as `openas.sdk` ([the package](docs/package.md)) |
 
-## Public C++ entry points
+## What it is not
 
-- `import openas;` keeps the actor, effect, grant and envelope API.
-- `import openas.conformance;` checks a system description, actor or grant
-  against the same specification implementation.
-- `import openas.sdk;` re-exports both for clients that want the complete SDK.
+- Not a proof of who somebody is: a system says how it knows an actor, and that holds as far as its boundary does.
+- Not what holds a program: it decides what may be done; an environment keeps it from doing the rest.
 
-The SDK module is the explicit `[lib]` interface root. It is only an acyclic
-aggregation: the existing modules and their type identities do not change,
-and no checker or protocol rules are duplicated. In particular, the core
-module does not import its own conformance client. No additional package or
-build-program stage is needed.
+## Build and test
 
-Source and archive consumers see these same public entry points from 0.2.1
-on; the indexed 0.2.0 archive predates the SDK root and stays as it is. The
-standard's version is 0.2 in both, and what a run does is unchanged. A core-API
-consumer need only import `openas`; that is not a claim that conformance source
-files are pruned from this package's build.
-
-Run the distribution regression without a GUI (Python 3.12+ and mcpp):
-
-```sh
-python3 tools/check-distribution.py --output target/distribution.report.openas.json
+```bash
+mcpp test
 ```
-
-The checker works in temporary producer/consumer projects, leaving the source
-checkout and its lock untouched. It builds a real static archive, unpacks it,
-then builds and executes separate source, archive, core-API and SDK-API
-consumers. Both positive authorization/conformance cases and invalid inputs
-are checked. The archive must contain interfaces and compiled implementation,
-not `.cpp` sources; packed consumers must not compile the producer's original
-sources. A private-module warning is a failure. The JSON report and logs
-identify each command and its result; nonzero exit means incomplete validation.
-Use `--keep-work` for compiler/graph inspection, and rerun after correcting a
-failed declaration. This is a library distribution check, not an installation,
-release or remote permission change.
 
 ## License
 
-Code: [Apache-2.0](LICENSE). The specification text: [CC BY-SA 4.0](LICENSE-SPEC).
+The code is [Apache-2.0](LICENSE), the specification's text [CC BY-SA 4.0](LICENSE-SPEC).
 Copyright 2026 OpenLifa & Sunrisepeak.
