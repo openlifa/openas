@@ -7,6 +7,17 @@ namespace openas {
 namespace {
 
 constexpr std::array<std::string_view, 3> decisions{"run", "ask", "refuse"};
+constexpr std::array<std::string_view, 3> models{"guarded", "strict", "open"};
+
+// Whether a grant lets a request that was made after something from outside was read (§5.14).
+bool lets_outside(const Grant& g, const Verb& verb, const Context& context) {
+    if (!context.outside || !asks_first(verb.effect) || context.model == Model::open) return true;
+    return context.model == Model::guarded && g.names(verb.name);
+}
+
+bool affords(const Grant& g, std::size_t index, const Context& context) {
+    return g.affords([&](std::string_view unit) { return context.used ? context.used(index, unit) : std::nullopt; });
+}
 
 // `a` or one of its chain has this name (§5.2).
 bool has_name(const Actor& a, const Actor& named) {
@@ -64,7 +75,8 @@ std::vector<std::size_t> run_by(const Verb& verb, const Actor& actor, bool prese
     if (verb.stops || (present && actor.kind == Kind::person) || !cap.allows(verb.effect) || verb.person) return used;
     const auto fits = [&](const Grant& g, std::size_t index) {
         const auto ran = index < context.ran.size() ? std::optional(context.ran[index]) : std::nullopt;
-        return !g.answers && verb.effect <= g.effect && g.covers(verb.name) && g.reaches(context.place) && g.holds_at(context.now) && g.within(ran);
+        return !g.answers && verb.effect <= g.effect && g.covers(verb.name) && g.reaches(context.place) && g.holds_at(context.now) && g.within(ran) &&
+               affords(g, index, context) && lets_outside(g, verb, context);
     };
     let_by(actor, grants, fits, context.owner, used);
     return used;
@@ -80,7 +92,7 @@ std::vector<std::size_t> answer_by(const Verb& verb, const Actor& asking, const 
     const auto fits = [&](const Grant& g, std::size_t index) {
         const auto ran = index < context.ran.size() ? std::optional(context.ran[index]) : std::nullopt;
         return g.answers && g.answers_for(asking) && verb.effect <= g.effect && g.covers(verb.name) && g.reaches(context.place) &&
-               g.holds_at(context.now) && g.within(ran);
+               g.holds_at(context.now) && g.within(ran) && affords(g, index, context);
     };
     let_by(answering, grants, fits, context.owner, used);
     return used;
@@ -113,6 +125,39 @@ bool Grant::reaches(std::optional<std::string_view> place) const {
 bool Grant::holds_at(std::optional<std::chrono::sys_seconds> now) const { return !until || (now && *now < *until); }
 
 bool Grant::within(std::optional<std::uint32_t> ran) const { return !runs || (ran && *ran < *runs); }
+
+bool Grant::affords(const std::function<std::optional<std::uint64_t>(std::string_view)>& used) const {
+    return std::ranges::all_of(spends, [&](const auto& one) {
+        const auto so_far = used(one.first);
+        return so_far && *so_far < one.second;
+    });
+}
+
+bool Grant::names(std::string_view verb) const {
+    return std::ranges::any_of(scope, [&](const std::string& s) { return s != "*" && (s.ends_with(".*") ? verb.starts_with(std::string_view(s).substr(0, s.size() - 1)) : s == verb); });
+}
+
+bool Grant::narrows(const Grant& other) const {
+    // A scope is held as a verb is, `prefix.*` by a prefix that begins it.
+    const auto held = [&](const std::string& s) {
+        return std::ranges::any_of(other.scope, [&](const std::string& o) {
+            return o == "*" || o == s || (o.ends_with(".*") && s.size() > o.size() - 1 && std::string_view(s).starts_with(std::string_view(o).substr(0, o.size() - 1)));
+        });
+    };
+    const auto placed = [&] { return other.places.empty() || (!places.empty() && std::ranges::all_of(places, [&](const std::string& p) { return other.reaches(p); })); };
+    const auto spent  = [&](const auto& bound) {
+        return std::ranges::any_of(spends, [&](const auto& own) { return own.first == bound.first && own.second <= bound.second; });
+    };
+    return effect <= other.effect && std::ranges::all_of(scope, held) && placed() && (!other.until || (until && *until <= *other.until)) &&
+           (!other.runs || (runs && *runs <= *other.runs)) && answers == other.answers && std::ranges::all_of(other.spends, spent);
+}
+
+std::string_view name(Model m) noexcept { return models[static_cast<std::size_t>(m)]; }
+
+std::optional<Model> parse_model(std::string_view word) noexcept {
+    const auto at = std::ranges::find(models, word);
+    return at == models.end() ? std::nullopt : std::optional(static_cast<Model>(at - models.begin()));
+}
 
 bool Grant::answers_for(const Actor& asking) const {
     if (!answers) return false;
@@ -152,10 +197,39 @@ std::string format(const Grant& g) {
     if (g.until) out += "|until=" + format_time(*g.until);
     if (g.runs) out += std::format("|runs={}", *g.runs);
     if (g.answers) out += "|answers=" + *g.answers;
+    for (std::size_t i = 0; i < g.spends.size(); ++i) out += std::format("{}{}:{}", i ? "," : "|spends=", g.spends[i].first, g.spends[i].second);
     return out;
 }
 
 namespace {
+
+// A whole number of 1 or more in decimal, no sign, no leading zero (§5.8).
+template <class Number>
+std::optional<Number> counted(std::string_view text) {
+    Number value = 0;
+    const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), value);
+    if (text.empty() || text.front() == '0' || error != std::errc{} || end != text.data() + text.size()) return std::nullopt;
+    return value;
+}
+
+// `<unit>:<amount>,…`, each unit once (§5.12): sorted by unit, so that two that say the same are the same.
+std::optional<std::vector<std::pair<std::string, std::uint64_t>>> parse_spends(std::string_view text) {
+    std::vector<std::pair<std::string, std::uint64_t>> out;
+    for (;;) {
+        const auto comma = text.find(',');
+        const auto one = text.substr(0, comma);
+        const auto colon = one.find(':');
+        if (colon == 0 || colon == std::string_view::npos) return std::nullopt;
+        const auto unit = one.substr(0, colon);
+        const auto amount = counted<std::uint64_t>(one.substr(colon + 1));
+        if (!amount || !std::ranges::all_of(unit, [](char c) { return (c >= 'a' && c <= 'z') || c == '-'; }) || std::ranges::contains(out, unit, &std::pair<std::string, std::uint64_t>::first)) return std::nullopt;
+        out.emplace_back(unit, *amount);
+        if (comma == std::string_view::npos) break;
+        text.remove_prefix(comma + 1);
+    }
+    std::ranges::sort(out);
+    return out;
+}
 
 // A place: words of letters, digits and `-_.@`, between single slashes (§5.6).
 bool place_text(std::string_view place) {
@@ -173,6 +247,7 @@ std::optional<Grant> parse_grant(std::string_view text) {
     std::optional<std::chrono::sys_seconds> until;
     std::optional<std::uint32_t> runs;
     std::optional<std::string> answers;
+    std::vector<std::pair<std::string, std::uint64_t>> spends;
     if (const auto bar = text.find('|'); bar != std::string_view::npos) {
         for (auto terms = text.substr(bar + 1);;) {
             const auto next = terms.find('|');
@@ -184,11 +259,12 @@ std::optional<Grant> parse_grant(std::string_view text) {
                 until = parse_time(value);
                 if (!until) return std::nullopt;
             } else if (key == "runs" && !runs) {
-                // 1 or more, in decimal, no sign, no leading zero (§5.8).
-                std::uint32_t count = 0;
-                const auto [end, error] = std::from_chars(value.data(), value.data() + value.size(), count);
-                if (value.empty() || value.front() == '0' || error != std::errc{} || end != value.data() + value.size()) return std::nullopt;
-                runs = count;
+                runs = counted<std::uint32_t>(value);
+                if (!runs) return std::nullopt;
+            } else if (key == "spends" && spends.empty()) {
+                auto read = parse_spends(value);
+                if (!read) return std::nullopt;
+                spends = std::move(*read);
             } else if (key == "answers" && !answers) {
                 // `*`, or an actor in short form: a kind and a name, nothing it acts for (§5.9).
                 const auto named = value == "*" ? std::nullopt : parse(value);
@@ -224,7 +300,7 @@ std::optional<Grant> parse_grant(std::string_view text) {
     auto actor = parse(text.substr(0, eq));
     auto effect = parse_effect(rest.substr(0, at));
     if (!actor || !effect) return std::nullopt;
-    Grant g{std::move(*actor), *effect, {}, std::move(places), until, runs, std::move(answers)};
+    Grant g{std::move(*actor), *effect, {}, std::move(places), until, runs, std::move(answers), std::move(spends)};
     if (at == std::string_view::npos) {
         g.scope = {"*"};
         return g;

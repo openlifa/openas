@@ -8,7 +8,7 @@ specification, and its rules as C++ modules. Used by [openmui](https://github.co
 [Luban OS](https://github.com/luban-os/luban).
 
 [![CI](https://github.com/openlifa/openas/actions/workflows/ci.yml/badge.svg?event=pull_request)](https://github.com/openlifa/openas/actions/workflows/ci.yml)
-[![spec](https://img.shields.io/badge/spec-0.3%20draft-blue)](SPEC.md)
+[![spec](https://img.shields.io/badge/spec-0.4%20draft-blue)](SPEC.md)
 [![mcpp-index](https://img.shields.io/badge/mcpp--index-openlifa.openas%200.2.8-orange)](https://github.com/mcpplibs/mcpp-index)
 [![code](https://img.shields.io/badge/code-Apache--2.0-green)](LICENSE)
 [![text](https://img.shields.io/badge/text-CC%20BY--SA%204.0-lightgrey)](LICENSE-SPEC)
@@ -27,12 +27,13 @@ openas::decide(drop, agent, false, {}, {&grant, 1});   // Decision::run; without
 
 | Path | What it holds |
 |---|---|
-| [SPEC.md](SPEC.md) | the specification (normative): actors, effects, verbs, grants, the envelope of a report |
+| [SPEC.md](SPEC.md) | the specification (normative): actors, effects, verbs, grants, the envelope of a report, tokens |
 | [src/](src/) | the modules: `openas`, `openas.conformance`, and both as `openas.sdk` ([the package](docs/package.md)) |
 
 ## What it is not
 
-- Not a proof of who somebody is: a system says how it knows an actor, and that holds as far as its boundary does.
+- Not a proof of who somebody is: a system says how it knows an actor, and across systems
+  [openself](https://github.com/openlifa/openself) proves a name.
 - Not what holds a program: it decides what may be done; an environment keeps it from doing the rest.
 
 ## Build and test

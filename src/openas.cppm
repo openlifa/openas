@@ -7,10 +7,11 @@ export import :actor;
 export import :verb;
 export import :grant;
 export import :envelope;
+export import :token;
 
 export namespace openas {
 
 // The version of SPEC.md these declarations are.
-inline constexpr std::string_view version = "0.3";
+inline constexpr std::string_view version = "0.4";
 
 }  // namespace openas
