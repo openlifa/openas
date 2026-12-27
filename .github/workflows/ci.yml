@@ -48,11 +48,11 @@ jobs:
           irm https://d2learn.org/xlings-install.ps1.txt | iex
           "$env:USERPROFILE\.xlings\subos\current\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
 
-      - name: Install mcpp
+      - name: Install mcpp (xlings.toml)
         run: |
           for attempt in 1 2 3 4 5 6; do
             xlings update > /dev/null 2>&1 || true
-            if xlings install mcpp -y -g; then break; fi
+            if xlings install -y; then break; fi
             [ "$attempt" = 6 ] && { echo "::error::mcpp could not be installed"; exit 1; }
             sleep 60
           done

@@ -1,0 +1,3 @@
+# The build tools: `xlings install` in this directory installs them, and CI does the same. The one place that names the releases.
+[dependencies]
+mcpp = "2026.12.26.1"
