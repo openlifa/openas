@@ -342,6 +342,85 @@ int main() {
         expect(openas::conformance::check_delegation(verbs, dev, exact, by_name_only).ok()) << "the owner's word about exactly it";
     };
 
+    "a grant bounds what is used up, by unit; a unit the system does not count is past every amount"_test = [] {
+        const auto g = openas::parse_grant("agent:dev=irreversible@notes.*|spends=tokens:200,seconds:60");
+        expect(fatal(g.has_value()));
+        expect(eq(openas::format(*g), std::string("agent:dev=irreversible@notes.*|spends=seconds:60,tokens:200")));
+        for (const auto* wrong : {"spends=", "spends=seconds", "spends=seconds:0", "spends=seconds:01", "spends=:5", "spends=a:1,a:2", "spends=A:1", "spends=a:1|spends=b:1"})
+            expect(!openas::parse_grant(std::string("agent:dev=read|") + wrong)) << wrong;
+        const openas::Verb remove{.name = "notes.delete", .summary = "Delete a note", .effect = openas::Effect::irreversible};
+        const auto dev = *openas::parse("agent:dev;via=person:alice");
+        std::map<std::string, std::uint64_t, std::less<>> used{{"seconds", 59}, {"tokens", 199}};
+        const auto decided = [&] {
+            return openas::decide(remove, dev, false, {}, {&*g, 1}, {.used = [&](std::size_t, std::string_view unit) { const auto it = used.find(unit); return it == used.end() ? std::nullopt : std::optional(it->second); }});
+        };
+        expect(decided() == openas::Decision::run);
+        used["tokens"] = 200;
+        expect(decided() == openas::Decision::ask);
+        used.erase("tokens");
+        expect(decided() == openas::Decision::ask);
+    };
+
+    "whoever read what came from outside does without asking what a grant names, or nothing, or as anybody"_test = [] {
+        const openas::Verb send{.name = "mail.send", .summary = "Send", .effect = openas::Effect::external}, look{.name = "mail.list", .summary = "List", .effect = openas::Effect::read};
+        const auto dev = *openas::parse("agent:dev;via=person:alice");
+        const auto decided = [&](std::string_view grant, bool outside, openas::Model model, const openas::Verb& verb) {
+            const auto g = *openas::parse_grant(grant);
+            return openas::decide(verb, dev, false, {}, {&g, 1}, {.outside = outside, .model = model});
+        };
+        using enum openas::Decision;
+        expect(decided("agent:dev=external", false, openas::Model::guarded, send) == run);
+        expect(decided("agent:dev=external", true, openas::Model::guarded, send) == ask) << "`*` names nothing";
+        expect(decided("agent:dev=external@mail.*", true, openas::Model::guarded, send) == run);
+        expect(decided("agent:dev=external@mail.send", true, openas::Model::guarded, send) == run);
+        expect(decided("agent:dev=external@mail.send", true, openas::Model::strict, send) == ask);
+        expect(decided("agent:dev=external", true, openas::Model::open, send) == run);
+        expect(decided("agent:dev=read", true, openas::Model::strict, look) == run) << "to look is not to act";
+        for (const auto* word : {"guarded", "strict", "open"}) expect(openas::name(openas::parse_model(word).value()) == word);
+        expect(!openas::parse_model("wide"));
+    };
+
+    "one grant is within another by effect, scope, places, end and budgets"_test = [] {
+        const auto within = [](std::string_view narrow, std::string_view wide) { return openas::parse_grant(narrow)->narrows(*openas::parse_grant(wide)); };
+        const std::string wide = "agent=irreversible@notes.*,files.open#a,b/c|until=2027-01-01T00:00:00Z|runs=10|spends=seconds:60";
+        expect(within(wide, wide) && within("agent=reversible@notes.delete#a/x|until=2026-12-31T00:00:00Z|runs=1|spends=seconds:5,tokens:9", wide));
+        for (const auto* more : {"agent=external@notes.*#a|until=2026-12-31T00:00:00Z|runs=1|spends=seconds:5", "agent=read#a|until=2026-12-31T00:00:00Z|runs=1|spends=seconds:5",
+                                 "agent=read@files.*#a|until=2026-12-31T00:00:00Z|runs=1|spends=seconds:5", "agent=read@notes.*|until=2026-12-31T00:00:00Z|runs=1|spends=seconds:5",
+                                 "agent=read@notes.*#b|until=2026-12-31T00:00:00Z|runs=1|spends=seconds:5", "agent=read@notes.*#a|runs=1|spends=seconds:5",
+                                 "agent=read@notes.*#a|until=2027-01-02T00:00:00Z|runs=1|spends=seconds:5", "agent=read@notes.*#a|until=2026-12-31T00:00:00Z|spends=seconds:5",
+                                 "agent=read@notes.*#a|until=2026-12-31T00:00:00Z|runs=11|spends=seconds:5", "agent=read@notes.*#a|until=2026-12-31T00:00:00Z|runs=1",
+                                 "agent=read@notes.*#a|until=2026-12-31T00:00:00Z|runs=1|spends=seconds:61", "agent=read@notesx#a|until=2026-12-31T00:00:00Z|runs=1|spends=seconds:5",
+                                 "agent=read@notes.*#a|until=2026-12-31T00:00:00Z|runs=1|spends=seconds:5|answers=*"})
+            expect(!within(more, wide)) << more;
+    };
+
+    "a token goes from hand to hand and never lets more"_test = [] {
+        const auto time = [](std::string_view text) { return *openas::parse_time(text); };
+        const auto grant = [](std::string_view text) { return *openas::parse_grant(text); };
+        const openas::Token first{.digest = "t1", .from = "owner", .to = "one", .in = {}, .before = {}, .grants = {grant("agent=irreversible@notes.*|runs=5")}, .until = time("2027-01-02T00:00:00Z")};
+        const openas::Token second{.digest = "t2", .from = "one", .to = "two", .in = "work", .before = "t1", .grants = {grant("agent=reversible@notes.edit|runs=5")}, .until = time("2027-01-01T00:00:00Z")};
+        std::set<std::string, std::less<>> withdrawn;
+        const auto let = [&](std::vector<openas::Token> chain, std::string_view in = "work", std::string_view now = "2026-12-27T00:00:00Z") {
+            return openas::let_by_tokens(chain, in, *openas::parse_time(now), [](std::string_view who) { return who == "owner"; }, [&](std::string_view digest) { return withdrawn.contains(digest); });
+        };
+        const auto fault = [&](const auto& result) { return result ? std::string_view("none") : openas::name(result.error()); };
+        const auto good = let({first, second});
+        expect(fatal(good.has_value()));
+        expect(good->size() == 2u && good->back().front().actor.name == "two" && good->front().front().actor.name == "two") << "every token of the chain counts";
+        expect(good->back().front().until == second.until);
+        const auto with = [](openas::Token token, auto change) { change(token); return token; };
+        expect(fault(let({})) == "none-given" && fault(let({second})) == "giver");
+        expect(fault(let({with(first, [](auto& t) { t.from = "somebody"; }), second})) == "giver");
+        expect(fault(let({first, with(second, [](auto& t) { t.from = "three"; })})) == "hand" && fault(let({first, with(second, [](auto& t) { t.before = "t0"; })})) == "hand");
+        expect(fault(let({first, with(second, [&](auto& t) { t.grants = {grant("agent=external@notes.edit|runs=5")}; })})) == "wider");
+        expect(fault(let({first, with(second, [&](auto& t) { t.grants = {grant("agent=reversible@notes.edit")}; })})) == "wider") << "a budget is not left out";
+        expect(fault(let({first, with(second, [&](auto& t) { t.until = time("2027-01-03T00:00:00Z"); })})) == "wider");
+        expect(fault(let({first, second}, "other work")) == "bound" && fault(let({with(first, [](auto& t) { t.in = "work"; }), with(second, [](auto& t) { t.in = ""; })})) == "bound");
+        expect(fault(let({first, second}, "work", "2027-01-01T00:00:00Z")) == "expired");
+        withdrawn = {"t1"};
+        expect(fault(let({first, second})) == "withdrawn") << "and all that was made from it";
+    };
+
     "the envelope's kinds and codes"_test = [] {
         for (auto k : {openas::RecordKind::phase, openas::RecordKind::progress, openas::RecordKind::log, openas::RecordKind::notice,
                        openas::RecordKind::error, openas::RecordKind::data, openas::RecordKind::result})

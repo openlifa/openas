@@ -1,2 +1,4 @@
 target/
 .xlings/
+# xlings.toml states exact releases, and a lock has those of one platform only.
+xlings.lock

@@ -1,4 +1,4 @@
-# The openas specification, version 0.3
+# The openas specification, version 0.4
 
 Status: draft. This document is normative. The key words MUST, MUST NOT,
 SHOULD and MAY are used as in RFC 2119.
@@ -16,6 +16,11 @@ for that name whoever started it (§5.2), no further than those who started it
 (§5.10); in 0.2 it held for an actor without a chain and those acting for it.
 Grants that name actors with their chains decide as before. It adds a system's
 owner (§5.4), passing on (§5.10) and stopping (§5.11).
+
+Version 0.4 adds the subjects of other systems as actors (§2.8), budgets in units
+other than runs (§5.12), what a system gives a subject it knows (§5.13), requests
+made after something from outside was read (§5.14) and tokens (§9). A grant of 0.3
+decides as before. A reader of 0.3 does not read a grant with `spends` (§5.5).
 
 ## 1. Scope
 
@@ -59,6 +64,13 @@ one it can write does not.
 at the machine, through the system's own means of input. A person that is
 given or inherited (§2.6) is not present, whatever name it carries. Only the
 system decides presence; a request MUST NOT be able to claim it.
+
+2.8 A subject of another system is an actor whose name is its name by
+[openself](https://github.com/openlifa/openself), all 64 digits:
+`agent:3f6c…`. A system MUST NOT let an actor have such a name that did not prove
+it, and SHOULD show a person the word they gave it, not the one it gives itself.
+What such an actor asks for has no chain of its own system: who stands behind it
+there is content (§6.8).
 
 ## 3. Effects
 
@@ -137,8 +149,8 @@ than the cap, and neither does an owner that is not a present person.
 
 5.5 The text form of a grant is
 `<actor>=<effect>[@<scope>,<scope>…][#<place>,<place>…][|<term>=<value>…]`; no
-scope is `*`, no place every place. A term is `until` (§5.7), `runs` (§5.8)
-or `answers` (§5.9), each at most once, in any order. A reader MUST
+scope is `*`, no place every place. A term is `until` (§5.7), `runs` (§5.8),
+`answers` (§5.9) or `spends` (§5.12), each at most once, in any order. A reader MUST
 NOT read a grant with a term it does not know: such a grant holds nothing,
 since a term only narrows it. For example
 `agent:claude=irreversible@notes.*,files.open`,
@@ -215,6 +227,37 @@ verb that only stops runs without asking for every actor, whatever its grants,
 its chain and the cap, and the system records who stopped what (§2.6). Such a
 verb ends what is running and removes nothing that was made or kept; it is no
 one's own (§3.4).
+
+5.12 A grant MAY bound what the runs it lets use up (`spends`): a list of
+`<unit>:<amount>`, each unit at most once, the amount written as `runs` is; for
+example `spends=seconds:600,tokens:200000`. A unit is a word of small letters and
+`-`; `seconds` is the time runs take, `tokens` what models read and wrote,
+`bytes` what is sent and kept. A request runs within the grant while less than
+each amount is used up. The system says how much is; a unit it does not count is
+past every amount. What a run uses up is counted as its run is (§5.8, §5.10).
+
+5.13 What a system lets a subject of another system (§2.8) do is a grant to its
+name and nothing else: which verbs, up to which effect, at which places, how
+often, for how much. That somebody is trusted more, or less, is another grant.
+An actor without one is let what §3.2 lets anybody, at the places the system has
+for strangers.
+
+5.14 An actor has read what came from *outside* when content (§6.8) reached it
+that a subject of another system wrote; so has every actor it starts. The system
+marks it, and by its *model* decides what it asks for that asks first (§3.2):
+
+| model | runs without asking |
+|---|---|
+| `guarded` | only within a grant whose scope names the verb or a prefix of it; `*` does not |
+| `strict` | nothing |
+| `open` | as for any actor |
+
+`guarded` is the model where none is set. Where nobody is there to answer, what
+asks is not done. Whoever founds the system sets the widest model there may be,
+and an actor MAY have a narrower one. The mark is taken off by nobody but the
+owner. An actor that has no grant at all MAY read what comes from outside for
+another, which gets from it only values of a form that was fixed before it read:
+that other is then not marked.
 
 ## 6. The envelope
 
@@ -307,9 +350,46 @@ verbs that ask first, none runs without asking for a link and not for the link
 before it, unless that one is the owner or a grant names the link with its
 chain.
 
+7.11 A token's chain is held to §9.3 by `openas::let_by_tokens`; a system that
+decides by it gives no holder more than the one before.
+
 ## 8. Matters this version does not settle
 
-How a grant is stored and carried (a token) and where its count of runs is
-kept, budgets in units other than runs, how what runs is stopped, how a system
-records what was passed on, and the record of runs beyond the `actor` and
-`trace` of a result.
+How a grant is stored and where its counts are kept, how what runs is stopped,
+how a system records what was passed on, and the record of runs beyond the
+`actor` and `trace` of a result.
+
+## 9. Tokens
+
+9.1 A *token* is grants that are carried: a statement (openself §3) of kind
+`token` from who gives it, `to` exactly one subject, with `until`. Its `body` has
+`grants`, a list of text forms (§5.5) whose actor is `agent`, without a name: they
+are for whoever the token is to. `in` names the commitment it is bound to, if
+any.
+
+9.2 Its holder MAY make another from it for somebody else: a token from the
+holder whose `before` is the digest of the one it was made from, alone.
+
+9.3 Whoever is asked takes a chain of tokens, the first first, only if
+
+1. the first is from a subject of its own system that may give what it gives
+   (§5.4), and has no `before`;
+2. each other is from the subject the one before it is to, and names it in
+   `before`;
+3. each other lets no more than the one before it: every grant is within one of
+   those, by effect, scope, places, end and budgets, and it ends no later;
+4. each that is bound to a commitment is bound to that of the request, and what
+   is made from a bound one is bound to the same;
+5. none has ended, and none was withdrawn;
+6. every signature is good, and the request is from the subject the last is to.
+
+A request then runs within a grant of every token of the chain, for the actor
+`agent:<name>` that the last is to, and is counted against that grant of each:
+no budget grows by being passed on.
+
+9.4 A token is checked by the system that is asked, which gave the first of the
+chain. To withdraw one is therefore to write its digest down there: it holds at
+once, for it and for all that was made from it.
+
+9.5 A token holds no secret. Whoever finds one can do nothing with it: the
+request has to be signed by the subject it is to.

@@ -31,6 +31,8 @@ struct Grant {
     // An approval (§5.9): whose requests' questions its actor answers in the person's stead — "*" (anyone's) or an
     // actor's short form (that actor's and its delegates'). None: a grant that lets requests run.
     std::optional<std::string> answers;
+    // What the runs it lets may use up, by unit (§5.12), sorted by unit; none: no bound.
+    std::vector<std::pair<std::string, std::uint64_t>> spends{};
 
     // Whether it is a grant of `asking` (§5.2): an actor without a chain is a name, which `asking` or one of its
     // chain has, whoever started it; an actor with a chain is that one, which `asking` is or acts for.
@@ -45,6 +47,13 @@ struct Grant {
     // Whether a grant that has let `ran` requests run is within its budget (§5.8). None: the system cannot tell,
     // past every budget.
     [[nodiscard]] bool within(std::optional<std::uint32_t> ran) const;
+    // Whether less than each amount is used up (§5.12): `used` says of a unit how much, none: the system cannot tell,
+    // past every amount.
+    [[nodiscard]] bool affords(const std::function<std::optional<std::uint64_t>(std::string_view unit)>& used) const;
+    // Whether it names the verb: by its name or a prefix, and not by `*` alone (§5.14).
+    [[nodiscard]] bool names(std::string_view verb) const;
+    // Whether it lets nothing that `other` does not, whoever either is for (§9.3): a token goes from hand to hand so.
+    [[nodiscard]] bool narrows(const Grant& other) const;
     // Whether an approval answers for requests of `asking` (§5.9): its `answers` is `*`, or a name that `asking` or
     // one of its chain has. False for a grant that is no approval.
     [[nodiscard]] bool answers_for(const Actor& asking) const;
@@ -66,6 +75,15 @@ enum class Decision : std::uint8_t {
 
 [[nodiscard]] std::string_view name(Decision d) noexcept;
 
+// How a system decides for whoever has read what came from outside (§5.14).
+enum class Model : std::uint8_t {
+    guarded,  // what cannot be taken back or leaves the system runs only where a grant names it
+    strict,   // it asks, whatever is granted
+    open,     // it is as with anybody
+};
+[[nodiscard]] std::string_view name(Model m) noexcept;
+[[nodiscard]] std::optional<Model> parse_model(std::string_view word) noexcept;
+
 // What the system tells of a request beyond its verb and actor: the place it
 // changes (§5.6) and when it is decided (§5.7); none of either: it cannot tell.
 struct Context {
@@ -76,6 +94,11 @@ struct Context {
     std::span<const std::uint32_t> ran;
     // The system's owner (§5.4), as it was founded: an agent by its name, or a person. None: a person.
     std::optional<Actor> owner{};
+    // How much of a unit the runs a grant let have used up (§5.12), by the grant's index; none: it cannot tell.
+    std::function<std::optional<std::uint64_t>(std::size_t grant, std::string_view unit)> used{};
+    // Whoever asks has read what came from outside, or was started by one that had (§5.14); and the system's model.
+    bool  outside{false};
+    Model model{Model::guarded};
 };
 
 // Whether `actor` is the system's owner, who alone gives grants (§5.4): nothing before it in a chain, and a person

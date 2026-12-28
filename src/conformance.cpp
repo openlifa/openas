@@ -63,6 +63,7 @@ Report check(const Grant& grant) {
         hold(s == "*" || verb_name(name), std::format("7.8 {}: {} is a verb name or a prefix of one", text, s));
     }
     hold(!grant.runs || *grant.runs >= 1, std::format("7.8 {}: a budget is 1 run or more", text));
+    hold(std::ranges::is_sorted(grant.spends) && std::ranges::all_of(grant.spends, [](const auto& one) { return one.second >= 1; }), std::format("7.8 {}: what it may use up is 1 or more of each unit", text));
     hold(!grant.answers || *grant.answers == "*" || parse(*grant.answers).has_value(), std::format("7.8 {}: an approval answers for `*` or an actor", text));
     for (const std::string& place : grant.places) {
         const bool words = !place.empty() && place.front() != '/' && place.back() != '/' && !place.contains("//") &&
