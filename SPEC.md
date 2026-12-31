@@ -435,12 +435,17 @@ for another flow.
 within the bounds would ask (§5.3), and where whoever asks for the flow wants it
 asked. The question says what the flow is for, its bounds, how many requests it makes
 at most, and who asked; whoever answers can read the code whole. The answer holds for
-the flow of this name, for this one time and for as many requests as its `requests`,
-and for no other flow: with one byte changed it is asked again. It holds for what the
-flow asks for, and not for what its actor asks for beside it: which is which the
-system knows by itself, and not by what the actor says.
+the flow of this name with these `args`, `may` and `limits`, for this one time and for
+as many requests as its `requests`, and for no other flow: with one byte of any of
+these changed it is asked again. A grant that lets its actor ask for flows (§5.5) is no
+answer to one. The answer holds for what the flow asks for, and not for what its actor
+asks for beside it: which is which the system knows by itself, and not by what the
+actor says.
 
-10.5 A request in a flow that asks (§3.2) and is within what was answered runs. One
+10.5 A request in a flow that asks (§3.2) and is within what was answered runs, once,
+and as the code made it: where the actor does the requests of its own flow, the system
+holds what it is asked against what the code asked for, by verb, place and arguments,
+and what is not that is asked about as a request made alone. One
 that asks for another reason is not waited for: it ends with exit code 2 and
 `needs-answer`, and the code goes on or ends; where the flow was not asked about,
 `next` has the request that asks about the whole of it.
