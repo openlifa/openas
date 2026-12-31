@@ -445,8 +445,8 @@ actor says.
 10.5 A request in a flow that asks (§3.2) and is within what was answered runs, once,
 and as the code made it: where the actor does the requests of its own flow, the system
 holds what it is asked against what the code asked for, by verb, place and arguments,
-and what is not that is asked about as a request made alone. One
-that asks for another reason is not waited for: it ends with exit code 2 and
+and what is not that, or cannot be held against it, is asked about as a request made
+alone. One that asks for another reason is not waited for: it ends with exit code 2 and
 `needs-answer`, and the code goes on or ends; where the flow was not asked about,
 `next` has the request that asks about the whole of it.
 
