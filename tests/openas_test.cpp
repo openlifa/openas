@@ -454,10 +454,13 @@ int main() {
             {.name = "me", .summary = "Who you are", .effect = openas::Effect::read, .result = "Me"},
             {.name = "run.stop", .summary = "End a run", .effect = openas::Effect::irreversible, .arguments = {{.name = "run", .required = true}}, .options = {{.name = "now", .flag = true}, {.name = "and-the-like"}}},
             {.name = "run.start", .summary = "Run */ it", .effect = openas::Effect::external, .arguments = {{.name = "command", .required = true, .repeated = true}}, .result = "{ run: number }"},
+            {.name = "run.fork", .summary = "Fork", .effect = openas::Effect::reversible, .arguments = {{.name = "of", .required = true}, {.name = "new", .required = true}, {.name = "with", .repeated = true}}},
             {.name = "may.allow", .summary = "Allow", .effect = openas::Effect::reversible, .person = true}};
         const auto text = openas::aflow::declaration(verbs, "interface Me { who: string }");
         for (const std::string_view line : {"interface Me { who: string }\n", "declare function me(): Promise<Me>\n", "declare const run: {\n", "  stop(run: string | number, options?: { now?: boolean; andTheLike?: string | number; }): Promise<unknown>\n",
-                                            "  start(command: (string | number)[]): Promise<{ run: number }>\n", "/** Run * / it. external */"})
+                                            "  start(command: (string | number)[]): Promise<{ run: number }>\n", "/** Run * / it. external */",
+                                            // A word of the language is no name of a parameter.
+                                            "  fork(of: string | number, new_: string | number, with_: (string | number)[]): Promise<unknown>\n"})
             expect(text.contains(line)) << line << "is not in\n" << text;
         expect(!text.contains("allow")) << "what is the person's own is no word of a flow";
     };

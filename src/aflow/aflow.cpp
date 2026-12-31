@@ -57,7 +57,7 @@ std::string in_code(std::string_view word) {
 }
 
 std::string declaration(std::span<const Verb> verbs, std::string_view types) {
-    // Words a declaration cannot have as a name of its own.
+    // Words neither a declaration nor a parameter can have as its name.
     static constexpr std::string_view kept[] = {"delete", "export", "import", "new", "in", "do", "with", "default", "function", "return", "switch", "this", "try", "typeof", "void", "while", "yield", "case", "class", "const", "enum", "extends", "for", "if", "else"};
     struct Node {
         const Verb*                             verb = nullptr;
@@ -76,11 +76,15 @@ std::string declaration(std::span<const Verb> verbs, std::string_view types) {
         std::ranges::replace(out, '\n', ' ');
         return out;
     };
+    const auto parameter = [](std::string_view word) {
+        auto name = in_code(word);
+        return std::ranges::contains(kept, name) ? name + "_" : name;
+    };
     const auto signature = [&](const Verb& v) {
         std::string out = "(";
         for (const auto& a : v.arguments) {
-            if (a.repeated) out += std::format("{}: (string | number)[], ", in_code(a.name));
-            else out += std::format("{}{}: string | number, ", in_code(a.name), a.required ? "" : "?");
+            if (a.repeated) out += std::format("{}: (string | number)[], ", parameter(a.name));
+            else out += std::format("{}{}: string | number, ", parameter(a.name), a.required ? "" : "?");
         }
         if (!v.options.empty()) {
             out += "options?: { ";
