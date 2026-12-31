@@ -5,6 +5,7 @@ import std;
 import boost.ut;
 import openas;
 import openas.conformance;
+import openas.aflow;
 
 using namespace boost::ut;
 
@@ -419,6 +420,49 @@ int main() {
         expect(fault(let({first, second}, "work", "2027-01-01T00:00:00Z")) == "expired");
         withdrawn = {"t1"};
         expect(fault(let({first, second})) == "withdrawn") << "and all that was made from it";
+    };
+
+    "a bound of an action flow has the words of a grant without whom"_test = [] {
+        namespace aflow = openas::aflow;
+        for (const auto* text : {"read", "irreversible@notes.*", "external@run.start,run.stop#run/12,project"}) {
+            const auto b = aflow::parse_bound(text);
+            expect(fatal(b.has_value())) << text;
+            expect(aflow::format(*b) == text);
+        }
+        for (const auto* wrong : {"", "wide", "read@", "read|runs=2", "agent:dev=read", "read#"}) expect(!aflow::parse_bound(wrong)) << wrong;
+        expect(aflow::Limits{10, 5, 100}.within({60, 3, 50}) == aflow::Limits{10, 3, 50});
+        expect(aflow::is_name(std::string(64, 'a')) && !aflow::is_name(std::string(64, 'A')) && !aflow::is_name("a"));
+    };
+
+    "an action flow does what it said and what its actor may, and no more"_test = [] {
+        namespace aflow = openas::aflow;
+        const auto held = aflow::check(aflow::decide);
+        expect(held.empty()) << (held.empty() ? "" : held.front());
+        // A system that forgets the bounds, one that counts nothing, one that lets what nobody answered.
+        expect(!aflow::check([](const auto&, const auto&, auto, auto, auto, auto alone) { return alone; }).empty());
+        expect(aflow::check([](const auto& f, const auto& v, auto p, auto, bool a, auto alone) { return aflow::decide(f, v, p, 0, a, alone); }) == std::vector<std::string>{"10.6 no request is made beyond their number"});
+        expect(!aflow::check([](const auto& f, const auto& v, auto p, auto n, bool, auto alone) { return aflow::decide(f, v, p, n, true, alone); }).empty());
+        const aflow::Flow asks{.may = {*aflow::parse_bound("external")}}, none{.may = {*aflow::parse_bound("reversible")}};
+        const auto yes = [](const auto&) { return true; };
+        const auto no  = [](const auto&) { return false; };
+        expect(aflow::asks_before(asks, false, yes) && !aflow::asks_before(asks, false, no) && aflow::asks_before(asks, true, no));
+        expect(!aflow::asks_before(none, false, yes) && aflow::asks_before(none, true, no) && !aflow::asks_before({}, true, yes)) << "what only reads is not asked about";
+    };
+
+    "the verbs are declared as TypeScript"_test = [] {
+        const openas::Verb verbs[] = {
+            {.name = "me", .summary = "Who you are", .effect = openas::Effect::read, .result = "Me"},
+            {.name = "run.stop", .summary = "End a run", .effect = openas::Effect::irreversible, .arguments = {{.name = "run", .required = true}}, .options = {{.name = "now", .flag = true}, {.name = "and-the-like"}}},
+            {.name = "run.start", .summary = "Run */ it", .effect = openas::Effect::external, .arguments = {{.name = "command", .required = true, .repeated = true}}, .result = "{ run: number }"},
+            {.name = "run.fork", .summary = "Fork", .effect = openas::Effect::reversible, .arguments = {{.name = "of", .required = true}, {.name = "new", .required = true}, {.name = "with", .repeated = true}}},
+            {.name = "may.allow", .summary = "Allow", .effect = openas::Effect::reversible, .person = true}};
+        const auto text = openas::aflow::declaration(verbs, "interface Me { who: string }");
+        for (const std::string_view line : {"interface Me { who: string }\n", "declare function me(): Promise<Me>\n", "declare const run: {\n", "  stop(run: string | number, options?: { now?: boolean; andTheLike?: string | number; }): Promise<unknown>\n",
+                                            "  start(command: (string | number)[]): Promise<{ run: number }>\n", "/** Run * / it. external */",
+                                            // A word of the language is no name of a parameter.
+                                            "  fork(of: string | number, new_: string | number, with_: (string | number)[]): Promise<unknown>\n"})
+            expect(text.contains(line)) << line << "is not in\n" << text;
+        expect(!text.contains("allow")) << "what is the person's own is no word of a flow";
     };
 
     "the envelope's kinds and codes"_test = [] {

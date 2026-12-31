@@ -39,6 +39,7 @@ struct Verb {
     std::vector<Param>       options;         // by name
     std::vector<std::string> answers;         // the options that answer its questions
     bool                     stops = false;   // only stops what runs (§5.11): no grant, no question
+    std::string              result{};        // what it gives, as TypeScript writes a type; empty: nobody said
 };
 
 }  // namespace openas

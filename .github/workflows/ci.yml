@@ -44,7 +44,7 @@ jobs:
           mcpp toolchain default "$spec"
 
       - name: Test
-        run: mcpp test
+        run: mcpp test --features aflow
 
       - name: Check source and static-package interfaces
         if: matrix.os == 'ubuntu-24.04' && matrix.toolchain == 'gcc@16.1.0'
