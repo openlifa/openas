@@ -35,8 +35,8 @@ bool is_name(std::string_view text) noexcept {
     return text.size() == 64 && std::ranges::all_of(text, [](char c) { return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'); });
 }
 
-bool asks_before(const Flow& flow, bool by_the_owner) noexcept {
-    return !by_the_owner && std::ranges::any_of(flow.may, [](const Bound& b) { return asks_first(b.effect); });
+bool asks_before(const Flow& flow, bool wanted, const std::function<bool(const Bound&)>& would_ask) {
+    return !flow.may.empty() && (wanted || std::ranges::any_of(flow.may, [&](const Bound& b) { return asks_first(b.effect) && would_ask(b); }));
 }
 
 Decision decide(const Flow& flow, const Verb& verb, std::optional<std::string_view> place, std::uint32_t made, bool answered, Decision alone) {

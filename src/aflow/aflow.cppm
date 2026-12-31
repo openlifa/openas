@@ -37,8 +37,9 @@ struct Flow {
 };
 [[nodiscard]] bool is_name(std::string_view text) noexcept;
 
-// Whether the system asks before it begins (§10.4): a bound of it asks first, and nobody who asked owns the system.
-[[nodiscard]] bool asks_before(const Flow& flow, bool by_the_owner) noexcept;
+// Whether the system asks before it begins (§10.4): it is wanted, or `would_ask` says of a bound that a request within it asks whoever
+// asked for the flow.
+[[nodiscard]] bool asks_before(const Flow& flow, bool wanted, const std::function<bool(const Bound&)>& would_ask);
 
 // What a system does with a request in a flow (§10.2 to §10.6). `alone`: what it would do with it outside of one (§5). `made`: how many
 // requests the flow made before it. `answered`: the question of §10.4 was asked and answered with yes.

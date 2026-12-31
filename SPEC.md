@@ -431,16 +431,19 @@ without bounds only reads.
 10.3 A verb that is the person's own (§3.4) is refused in a flow, and so is a request
 for another flow.
 
-10.4 Where a bound has an effect that asks first (§3.2) and the actor is not the
-system's owner, the system asks once, before the flow begins: what the flow is for,
-its bounds, how many requests it makes at most, and who asked. Whoever answers can
-read the code whole. The answer holds for the flow of this name, for this one time
-and for as many requests as its `requests`, and for no other flow: with one byte
-changed it is asked again.
+10.4 The system asks once, before the flow begins, where it knows that a request
+within the bounds would ask (§5.3), and where whoever asks for the flow wants it
+asked. The question says what the flow is for, its bounds, how many requests it makes
+at most, and who asked; whoever answers can read the code whole. The answer holds for
+the flow of this name, for this one time and for as many requests as its `requests`,
+and for no other flow: with one byte changed it is asked again. It holds for what the
+flow asks for, and not for what its actor asks for beside it: which is which the
+system knows by itself, and not by what the actor says.
 
 10.5 A request in a flow that asks (§3.2) and is within what was answered runs. One
 that asks for another reason is not waited for: it ends with exit code 2 and
-`needs-answer`, and the code goes on or ends.
+`needs-answer`, and the code goes on or ends; where the flow was not asked about,
+`next` has the request that asks about the whole of it.
 
 10.6 What the code returns is the flow's result, with exit code 0. An error the code
 does not catch ends the flow with 1; one with `needs-answer`, with 2. When a limit is

@@ -443,7 +443,10 @@ int main() {
         expect(aflow::check([](const auto& f, const auto& v, auto p, auto, bool a, auto alone) { return aflow::decide(f, v, p, 0, a, alone); }) == std::vector<std::string>{"10.6 no request is made beyond their number"});
         expect(!aflow::check([](const auto& f, const auto& v, auto p, auto n, bool, auto alone) { return aflow::decide(f, v, p, n, true, alone); }).empty());
         const aflow::Flow asks{.may = {*aflow::parse_bound("external")}}, none{.may = {*aflow::parse_bound("reversible")}};
-        expect(aflow::asks_before(asks, false) && !aflow::asks_before(asks, true) && !aflow::asks_before(none, false));
+        const auto yes = [](const auto&) { return true; };
+        const auto no  = [](const auto&) { return false; };
+        expect(aflow::asks_before(asks, false, yes) && !aflow::asks_before(asks, false, no) && aflow::asks_before(asks, true, no));
+        expect(!aflow::asks_before(none, false, yes) && aflow::asks_before(none, true, no) && !aflow::asks_before({}, true, yes)) << "what only reads is not asked about";
     };
 
     "the verbs are declared as TypeScript"_test = [] {
