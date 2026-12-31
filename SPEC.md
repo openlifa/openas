@@ -1,4 +1,4 @@
-# The openas specification, version 0.4
+# The openas specification, version 0.5
 
 Status: draft. This document is normative. The key words MUST, MUST NOT,
 SHOULD and MAY are used as in RFC 2119.
@@ -21,6 +21,10 @@ Version 0.4 adds the subjects of other systems as actors (§2.8), budgets in uni
 other than runs (§5.12), what a system gives a subject it knows (§5.13), requests
 made after something from outside was read (§5.14) and tokens (§9). A grant of 0.3
 decides as before. A reader of 0.3 does not read a grant with `spends` (§5.5).
+
+Version 0.5 adds action flows (§10), which a system MAY offer, the shape of what a
+verb gives (§4), and answers that hold for longer than the request (§5.15). What
+0.4 decides it decides the same way.
 
 ## 1. Scope
 
@@ -103,7 +107,8 @@ reaches it.
 A system describes each verb it offers: its name, a summary, its effect,
 whether it is the person's own, whether it only stops (§5.11), its arguments
 (by position), its options (by name; a flag takes no value) and the options
-that answer its questions.
+that answer its questions. It MAY say what the verb gives: `result`, a type as
+TypeScript writes one. A verb without it gives something nobody said the shape of.
 
 ## 5. Grants
 
@@ -259,6 +264,12 @@ owner. An actor that has no grant at all MAY read what comes from outside for
 another, which gets from it only values of a form that was fixed before it read:
 that other is then not marked.
 
+5.15 An answer holds for the request that asked, unless it says more: it MAY give a
+grant for requests like it (§5.4). Where an approver answers (§5.9), it gives one
+only as the owner let it, of a kind the owner named, and with an end (§5.7); a
+system MAY end such a grant earlier, once nothing has run within it for a time
+that the system says.
+
 ## 6. The envelope
 
 6.1 A run is reported as lines, each one JSON object, with `kind`:
@@ -393,3 +404,76 @@ once, for it and for all that was made from it.
 
 9.5 A token holds no secret. Whoever finds one can do nothing with it: the
 request has to be signed by the subject it is to.
+
+## 10. Action flows
+
+An *action flow* is one request whose content is code: it makes requests one by
+one, and gives one result. It adds no rights. Before it begins it says how far it
+goes at most, and afterwards what it did. A system MAY offer action flows; one that
+does holds to this section.
+
+10.1 A flow has
+
+| Field | Meaning |
+|---|---|
+| `language` | `typescript`, the one this version defines (§10.11) |
+| `text` | the code. The SHA-256 of its bytes, in hexadecimal, is the flow's *name* |
+| `args` | a JSON value, which the code finds as `args` |
+| `may` | its bounds: each `<effect>[@<scope>,…][#<place>,…]`, read as those parts of a grant are (§5.5) |
+| `limits` | `seconds`, `requests` and `bytes` (of memory). The system has limits of its own, and the lesser one holds |
+
+10.2 The actor of each request in a flow is the one that asked for the flow, and the
+system decides it as §5 says of a request made alone. In addition a request that is
+not a `read` is within one of the flow's bounds, by effect, scope and place, or it is
+refused (error code `refused`), whatever the actor may do outside the flow. A flow
+without bounds only reads.
+
+10.3 A verb that is the person's own (§3.4) is refused in a flow, and so is a request
+for another flow.
+
+10.4 Where a bound has an effect that asks first (§3.2) and the actor is not the
+system's owner, the system asks once, before the flow begins: what the flow is for,
+its bounds, how many requests it makes at most, and who asked. Whoever answers can
+read the code whole. The answer holds for the flow of this name, for this one time
+and for as many requests as its `requests`, and for no other flow: with one byte
+changed it is asked again.
+
+10.5 A request in a flow that asks (§3.2) and is within what was answered runs. One
+that asks for another reason is not waited for: it ends with exit code 2 and
+`needs-answer`, and the code goes on or ends.
+
+10.6 What the code returns is the flow's result, with exit code 0. An error the code
+does not catch ends the flow with 1; one with `needs-answer`, with 2. When a limit is
+reached or the flow is stopped (§5.11), the request in hand ends as it would alone,
+and no other begins.
+
+10.7 A flow is not a transaction, and what it did is not taken back when it fails.
+Its result has `did`: in their order the requests that were no `read`, each with
+`verb`, `request`, `effect` and `exitCode`, and, where the system can take it back,
+`undo`, a complete request.
+
+10.8 A flow MAY be tried: a `read` runs, and of any other request the system records
+what would be asked and gives an empty result. From the first such request on the
+code may go another way than it would, and the report says so.
+
+10.9 Where something in a flow came from outside (§5.14), its actor has read it, and
+the flow's result is content (§6.8).
+
+10.10 Each request is recorded as one made alone is, with the flow's name and its
+place in the flow; the code is kept for as long as those records.
+
+10.11 The code is TypeScript whose types can be left out: what remains is ECMAScript
+2023. It has the language, `args`, `print`, `wait` and the verbs, and no files, no
+network, no variables of the environment, no `import` and no `eval`. A verb
+`notes.delete` is `await notes.delete(id, { yes: true })`: its arguments by position,
+its options as one object after them, a word joined by `-` written `fooBar`. What a
+verb gives is a value of its `result` (§4). An error has `code`, `hint` and `next`
+(§6). Types are not checked when a flow runs.
+
+10.12 The verbs as TypeScript declares them follow from their description (§4):
+`openas::aflow::declaration` writes them.
+
+10.13 Conformance: `openas::aflow::check(decides)` holds that a system's decisions
+refuse what is beyond a flow's bounds (10.2), what is the person's own (10.3) and
+what exceeds its number of requests (10.6), and let nothing that asks run without the
+answer to that flow (10.5).
