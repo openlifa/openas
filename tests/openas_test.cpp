@@ -341,6 +341,10 @@ int main() {
         expect(openas::conformance::check_delegation(verbs, actor("agent:dev;via=person:a"), grants, by_name_only).ok()) << "started by the owner";
         const std::vector<openas::Grant> exact{openas::parse_grant("agent:dev;via=person:a,agent:lead=irreversible").value()};
         expect(openas::conformance::check_delegation(verbs, dev, exact, by_name_only).ok()) << "the owner's word about exactly it";
+        const std::vector<openas::Verb> named{{.name = "mic.hear", .summary = "Hear who is in the room", .effect = openas::Effect::read, .named = true}};
+        expect(failed(openas::conformance::check_delegation(named, dev, exact, by_name_only), "7.10")) << "what must be named is not in the scope of everything";
+        const std::vector<openas::Grant> by_name{openas::parse_grant("agent:dev;via=person:a,agent:lead=read@mic.hear").value()};
+        expect(openas::conformance::check_delegation(named, dev, by_name, by_name_only).ok());
     };
 
     "a grant bounds what is used up, by unit; a unit the system does not count is past every amount"_test = [] {
@@ -473,6 +477,13 @@ int main() {
         expect(fault(let({first, with(second, [&](auto& t) { t.until = time("2027-01-03T00:00:00Z"); })})) == "wider");
         expect(fault(let({first, second}, "other work")) == "bound" && fault(let({with(first, [](auto& t) { t.in = "work"; }), with(second, [](auto& t) { t.in = ""; })})) == "bound");
         expect(fault(let({first, second}, "work", "2027-01-01T00:00:00Z")) == "expired");
+        // A narrower scope may name what the wider one covered and did not name: the wider token still lets it not.
+        const auto all = with(first, [&](auto& t) { t.grants = {grant("agent=irreversible")}; }), one = with(second, [&](auto& t) { t.grants = {grant("agent=read@mic.hear")}; });
+        const auto both = let({all, one});
+        expect(fatal(both.has_value()));
+        const openas::Verb hear{.name = "mic.hear", .summary = "Hear who is in the room", .effect = openas::Effect::read, .named = true};
+        const auto lets = [&](const std::vector<openas::Grant>& grants) { return openas::decide(hear, *openas::parse("agent:two"), false, {}, grants, openas::Context{.now = time("2026-12-27T00:00:00Z")}) == openas::Decision::run; };
+        expect(lets(both->back()) && !lets(both->front())) << "and what is not let by each is not let";
         withdrawn = {"t1"};
         expect(fault(let({first, second})) == "withdrawn") << "and all that was made from it";
     };

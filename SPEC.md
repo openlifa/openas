@@ -125,7 +125,8 @@ A system describes each verb it offers: its name, a summary, its effect,
 whether it is the person's own, whether a grant must name it (§3.5), whether it
 only stops (§5.11), its arguments
 (by position), its options (by name; a flag takes no value) and the options
-that answer its questions. It MAY say what the verb gives: `result`, a type as
+that answer its questions. Of an argument or option that is a number with a unit it
+says the unit. It MAY say what the verb gives: `result`, a type as
 TypeScript writes one. A verb without it gives something nobody said the shape of.
 
 ## 5. Grants
@@ -168,8 +169,8 @@ owner.
 Where the owner is an agent, giving a grant and answering a question are that
 agent's and no person's own (§3.4): the system refuses them for every other
 actor, and §5.9 reads the owner for the person. The owner needs no grant: what
-it asks for runs, or asks as §3.2 says and it answers. A grant reaches no higher
-than the cap, and neither does an owner that is not a present person.
+it asks for runs, or asks as §3.2 and §3.5 say and it answers. A grant reaches no
+higher than the cap, and neither does an owner that is not a present person.
 
 5.5 The text form of a grant is
 `<actor>=<effect>[@<scope>,<scope>…][#<place>,<place>…][|<term>=<value>…]`; no
@@ -297,7 +298,8 @@ and `_`, joined by `.`: a value as the system's description of the verb names it
 number is decimal, MAY begin with `-` and have a fraction, and is in the unit that
 description states; either may be left out, and not both. A request is within the
 grant when the system can tell each of these values for it and none lies outside,
-both ends being within. Of a value the request does not have, or that is no number,
+both ends being within. Ends and values are compared as binary64, so a whole number
+is exact to 2^53. Of a value the request does not have, or that is no number,
 the system cannot tell. An approval (§5.9) is bounded likewise.
 
 ## 6. The envelope
@@ -418,7 +420,7 @@ holder whose `before` is the digest of the one it was made from, alone.
 2. each other is from the subject the one before it is to, and names it in
    `before`;
 3. each other lets no more than the one before it: every grant is within one of
-   those, by effect, scope, places, end and budgets, and it ends no later;
+   those, by effect, scope, places, end, budgets and bounds, and it ends no later;
 4. each that is bound to a commitment is bound to that of the request, and what
    is made from a bound one is bound to the same;
 5. none has ended, and none was withdrawn;

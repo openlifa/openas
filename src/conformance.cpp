@@ -80,7 +80,7 @@ Report check_delegation(std::span<const Verb> verbs, const Actor& actor, std::sp
     for (const Verb& v : verbs) {
         if (!asks_first(v) || v.stops) continue;
         for (Actor link = actor; !link.via.empty();) {
-            if (std::ranges::any_of(grants, [&](const Grant& g) { return !g.answers && g.actor == link && g.covers(v.name) && v.effect <= g.effect; })) break;
+            if (std::ranges::any_of(grants, [&](const Grant& g) { return !g.answers && g.actor == link && g.covers(v.name) && (!v.named || g.names(v.name)) && v.effect <= g.effect; })) break;
             auto from = parse(link.via.back());
             if (!from) break;
             from->via.assign(link.via.begin(), link.via.end() - 1);
