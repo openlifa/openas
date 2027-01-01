@@ -10,7 +10,7 @@ enum class Effect : std::uint8_t {
     read,          // changes nothing
     reversible,    // changes what the system can take back
     irreversible,  // removes or overwrites what cannot be taken back
-    external,      // reaches outside the system: the host, the network, a device
+    external,      // reaches outside the system: the host, the network, what a device does in the world
 };
 
 [[nodiscard]] std::string_view name(Effect e) noexcept;
@@ -40,6 +40,10 @@ struct Verb {
     std::vector<std::string> answers;         // the options that answer its questions
     bool                     stops = false;   // only stops what runs (§5.11): no grant, no question
     std::string              result{};        // what it gives, as TypeScript writes a type; empty: nobody said
+    bool                     named = false;   // only a grant that names it lets it, and it asks whatever its effect (§3.5)
 };
+
+// Whether it asks before it runs for an actor other than a present person (§3.2, §3.5).
+[[nodiscard]] constexpr bool asks_first(const Verb& v) noexcept { return v.named || asks_first(v.effect); }
 
 }  // namespace openas

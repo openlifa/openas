@@ -1,4 +1,4 @@
-# The openas specification, version 0.5
+# The openas specification, version 0.6
 
 Status: draft. This document is normative. The key words MUST, MUST NOT,
 SHOULD and MAY are used as in RFC 2119.
@@ -25,6 +25,11 @@ decides as before. A reader of 0.3 does not read a grant with `spends` (§5.5).
 Version 0.5 adds action flows (§10), which a system MAY offer, the shape of what a
 verb gives (§4), and answers that hold for longer than the request (§5.15). What
 0.4 decides it decides the same way.
+
+Version 0.6 is for systems that have devices. It says which use of a device is
+`external` (§3.1), and adds verbs that only a grant that names them lets (§3.5) and
+bounds on a request's values (§5.16). Without them a request is decided as in 0.5;
+a reader of 0.5 does not read a grant with `within` (§5.5).
 
 ## 1. Scope
 
@@ -85,9 +90,14 @@ there is content (§6.8).
 | `read` | changes nothing |
 | `reversible` | changes what the system can take back |
 | `irreversible` | removes or overwrites what cannot be taken back |
-| `external` | reaches outside the system: the host, the network, a device |
+| `external` | reaches outside the system: the host, the network, what a device does in the world |
 
 A reader that meets an effect it does not know MUST treat it as `external`.
+
+A device is set, and does something meanwhile. Where setting it back leaves nothing
+behind, as of a lamp, that is `reversible`; what removes or overwrites what it keeps
+is `irreversible`; and what it does to the world is `external`: heat, movement, what
+a wire sends on to something nobody knows of.
 
 3.2 A verb whose effect is `irreversible` or `external` asks before it runs,
 unless the one running it has already answered or holds a grant for it (§5),
@@ -102,10 +112,18 @@ person (§2.7). A request for it from any other actor MUST be refused (error
 code `refused`, exit code 1) and change nothing. No grant and no delegation
 reaches it.
 
+3.5 A verb MAY have to be *named* (`named`). It is one of which `*` is not meant to
+speak: it sees or hears a person, says where one is or what they typed; or nobody can
+ever undo it, such as a fuse that is burnt. For an actor other than a present person
+it asks before it runs, whatever its effect, and only a grant or an approval whose
+scope names it or a prefix of it lets it; `*` does not. Its summary says which of the
+two it is.
+
 ## 4. Verbs
 
 A system describes each verb it offers: its name, a summary, its effect,
-whether it is the person's own, whether it only stops (§5.11), its arguments
+whether it is the person's own, whether a grant must name it (§3.5), whether it
+only stops (§5.11), its arguments
 (by position), its options (by name; a flag takes no value) and the options
 that answer its questions. It MAY say what the verb gives: `result`, a type as
 TypeScript writes one. A verb without it gives something nobody said the shape of.
@@ -134,10 +152,11 @@ to run only as §5.10 says.
 1. above the cap is refused (error code `refused`, exit code 1);
 2. the person's own (§3.4) is refused;
 3. within a grant the actor holds — in its scope, at its places (§5.6),
-   before its end (§5.7), within its budget (§5.8), and of an effect no higher
-   than the grant's — and let to its whole chain (§5.10), runs without asking;
+   before its end (§5.7), within its budget (§5.8), of values within its bounds
+   (§5.16), and of an effect no higher than the grant's — and let to its whole
+   chain (§5.10), runs without asking;
    an approval (§5.9) lets nothing run;
-4. otherwise runs or asks as §3.2 says.
+4. otherwise runs or asks as §3.2 and §3.5 say.
 
 5.4 A grant is given by the system's *owner* and by no one else: no other actor
 gives one, to itself, to what acts for it or to any other. The owner is a
@@ -155,7 +174,8 @@ than the cap, and neither does an owner that is not a present person.
 5.5 The text form of a grant is
 `<actor>=<effect>[@<scope>,<scope>…][#<place>,<place>…][|<term>=<value>…]`; no
 scope is `*`, no place every place. A term is `until` (§5.7), `runs` (§5.8),
-`answers` (§5.9) or `spends` (§5.12), each at most once, in any order. A reader MUST
+`answers` (§5.9), `spends` (§5.12) or `within` (§5.16), each at most once, in any
+order. A reader MUST
 NOT read a grant with a term it does not know: such a grant holds nothing,
 since a term only narrows it. For example
 `agent:claude=irreversible@notes.*,files.open`,
@@ -269,6 +289,16 @@ grant for requests like it (§5.4). Where an approver answers (§5.9), it gives 
 only as the owner let it, of a kind the owner named, and with an end (§5.7); a
 system MAY end such a grant earlier, once nothing has run within it for a time
 that the system says.
+
+5.16 A grant MAY bound the values of the requests it lets (`within`): a list of
+`<name>:<least>..<most>`, each name at most once; for example
+`within=celsius:0..600,minutes:..90`. A name is words of small letters, digits, `-`
+and `_`, joined by `.`: a value as the system's description of the verb names it. A
+number is decimal, MAY begin with `-` and have a fraction, and is in the unit that
+description states; either may be left out, and not both. A request is within the
+grant when the system can tell each of these values for it and none lies outside,
+both ends being within. Of a value the request does not have, or that is no number,
+the system cannot tell. An approval (§5.9) is bounded likewise.
 
 ## 6. The envelope
 
@@ -424,9 +454,10 @@ does holds to this section.
 
 10.2 The actor of each request in a flow is the one that asked for the flow, and the
 system decides it as §5 says of a request made alone. In addition a request that is
-not a `read` is within one of the flow's bounds, by effect, scope and place, or it is
-refused (error code `refused`), whatever the actor may do outside the flow. A flow
-without bounds only reads.
+not a `read`, or whose verb must be named (§3.5), is within one of the flow's bounds,
+by effect, scope and place, and named by its scope where it must be, or it is refused
+(error code `refused`), whatever the actor may do outside the flow. A flow without
+bounds only reads.
 
 10.3 A verb that is the person's own (§3.4) is refused in a flow, and so is a request
 for another flow.

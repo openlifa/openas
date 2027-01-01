@@ -15,7 +15,7 @@ constexpr std::string_view kNobody = "agent=";
 
 bool Bound::holds(const Verb& verb, std::optional<std::string_view> place) const {
     const auto g = as_grant(*this);
-    return verb.effect <= effect && g.covers(verb.name) && g.reaches(place);
+    return verb.effect <= effect && g.covers(verb.name) && (!verb.named || g.names(verb.name)) && g.reaches(place);
 }
 
 std::string format(const Bound& bound) { return openas::format(as_grant(bound)).substr(kNobody.size()); }
@@ -42,7 +42,7 @@ bool asks_before(const Flow& flow, bool wanted, const std::function<bool(const B
 Decision decide(const Flow& flow, const Verb& verb, std::optional<std::string_view> place, std::uint32_t made, bool answered, Decision alone) {
     if (alone == Decision::refuse || verb.person || made >= flow.limits.requests) return Decision::refuse;
     const bool within = std::ranges::any_of(flow.may, [&](const Bound& b) { return b.holds(verb, place); });
-    if (verb.effect != Effect::read && !within) return Decision::refuse;
+    if ((verb.effect != Effect::read || verb.named) && !within) return Decision::refuse;
     return alone == Decision::ask && answered && within ? Decision::run : alone;
 }
 

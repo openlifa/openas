@@ -381,6 +381,61 @@ int main() {
         expect(!openas::parse_model("wide"));
     };
 
+    "a verb that must be named is let by a grant that names it, and by no `*`; it asks whatever its effect"_test = [] {
+        const openas::Verb hear{.name = "mic.hear", .summary = "Hear who is in the room", .effect = openas::Effect::read, .named = true},
+            burn{.name = "fuse.burn", .summary = "Burn a fuse, which nobody can undo", .effect = openas::Effect::irreversible, .answers = {}, .named = true},
+            look{.name = "lamp.look", .summary = "Whether it is on"};
+        const auto dev = *openas::parse("agent:dev;via=person:alice");
+        const auto alice = *openas::parse("person:alice");
+        const auto decided = [&](std::string_view grant, const openas::Verb& verb) {
+            const auto g = *openas::parse_grant(grant);
+            return openas::decide(verb, dev, false, {}, {&g, 1}, openas::Context{});
+        };
+        using enum openas::Decision;
+        expect(decided("agent:dev=read", look) == run && decided("agent:dev=read", hear) == ask) << "a read that is of a person asks";
+        expect(decided("agent:dev=external", hear) == ask && decided("agent:dev=external", burn) == ask);
+        expect(decided("agent:dev=read@mic.*", hear) == run && decided("agent:dev=read@mic.hear", hear) == run && decided("agent:dev=read@*,mic.hear", hear) == run);
+        expect(decided("agent:dev=irreversible@fuse.burn|runs=2", burn) == ask) << "a budget whose count nobody can tell is past";
+        expect(openas::decide(hear, alice, true, {}, {}, openas::Context{}) == run) << "a person who is there does it themselves";
+        // An approver answers for what it was given by its name alone.
+        const auto approved = [&](std::string_view grant) {
+            const std::vector<openas::Grant> grants{*openas::parse_grant(grant)};
+            return openas::approved_by(hear, dev, *openas::parse("agent:boss"), {}, grants, openas::Context{}).has_value();
+        };
+        expect(approved("agent:boss=read@mic.*|answers=*") && !approved("agent:boss=read|answers=*"));
+        expect(!failed(openas::conformance::check(std::vector{look}), "7.6") && failed(openas::conformance::check(std::vector{hear}), "7.6")) << "it asks, so it names what answers";
+        const openas::aflow::Flow flow{.may = {*openas::aflow::parse_bound("read")}}, named{.may = {*openas::aflow::parse_bound("read@mic.*")}};
+        expect(openas::aflow::decide(flow, hear, std::nullopt, 0, false, run) == refuse && openas::aflow::decide(named, hear, std::nullopt, 0, false, run) == run);
+    };
+
+    "a grant bounds the values of what it lets; one the system cannot tell is outside"_test = [] {
+        const auto text = [](std::string_view grant) { const auto g = openas::parse_grant(grant); return g ? openas::format(*g) : std::string("none"); };
+        expect(eq(text("agent=external@kiln.*|within=minutes:..90,celsius:0..600"), std::string("agent=external@kiln.*|within=celsius:0..600,minutes:..90")));
+        expect(eq(text("agent=read|within=a.b-c_1:-0.25..1000000000000"), std::string("agent=read|within=a.b-c_1:-0.25..1000000000000")));
+        for (const auto* wrong : {"within=", "within=a", "within=a:", "within=a:..", "within=a:1", "within=a:2..1", "within=:0..1", "within=.a:0..1", "within=a.:0..1", "within=a..b:0..1", "within=A:0..1", "within=a:0..1,a:0..2",
+                                  "within=a:1e3..2000", "within=a:+1..2", "within=a:.5..2", "within=a:1...2", "within=a:0x1..2", "within=a:0..1|within=b:0..1", "within=a:nan..1", "within=a:-..1"})
+            expect(!openas::parse_grant(std::string("agent=read|") + wrong)) << wrong;
+        const openas::Verb heat{.name = "kiln.heat", .summary = "Heat", .effect = openas::Effect::external, .answers = {}};
+        const auto dev = *openas::parse("agent:dev;via=person:alice");
+        const auto g = *openas::parse_grant("agent:dev=external@kiln.*|within=celsius:0..600,minutes:..90");
+        std::map<std::string, double, std::less<>> has{{"celsius", 600}, {"minutes", -5}};
+        const auto decided = [&] {
+            return openas::decide(heat, dev, false, {}, {&g, 1}, {.value = [&](std::string_view name) { const auto it = has.find(name); return it == has.end() ? std::nullopt : std::optional(it->second); }});
+        };
+        using enum openas::Decision;
+        expect(decided() == run) << "both ends are within";
+        for (const double out : {600.0001, -0.0001, std::numeric_limits<double>::infinity(), std::numeric_limits<double>::quiet_NaN()}) {
+            has["celsius"] = out;
+            expect(decided() == ask) << out;
+        }
+        has["celsius"] = 20, has.erase("minutes");
+        expect(decided() == ask) << "one it cannot tell";
+        expect(openas::decide(heat, dev, false, {}, {&g, 1}, openas::Context{}) == ask);
+        const auto within = [](std::string_view narrow, std::string_view wide) { return openas::parse_grant(narrow)->narrows(*openas::parse_grant(wide)); };
+        expect(within("agent=read|within=c:1..5,d:..9", "agent=read|within=c:0..5") && !within("agent=read|within=c:0..6", "agent=read|within=c:0..5") && !within("agent=read", "agent=read|within=c:0..5") &&
+               !within("agent=read|within=c:..5", "agent=read|within=c:0..5"));
+    };
+
     "one grant is within another by effect, scope, places, end and budgets"_test = [] {
         const auto within = [](std::string_view narrow, std::string_view wide) { return openas::parse_grant(narrow)->narrows(*openas::parse_grant(wide)); };
         const std::string wide = "agent=irreversible@notes.*,files.open#a,b/c|until=2027-01-01T00:00:00Z|runs=10|spends=seconds:60";
