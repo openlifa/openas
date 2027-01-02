@@ -33,6 +33,14 @@ struct Grant {
     std::optional<std::string> answers;
     // What the runs it lets may use up, by unit (§5.12), sorted by unit; none: no bound.
     std::vector<std::pair<std::string, std::uint64_t>> spends{};
+    // Between which a value of a request lies, both within (§5.16), sorted by name; none: no bound. An end that is
+    // left out is infinite.
+    struct Bound {
+        std::string name;
+        double      least = -std::numeric_limits<double>::infinity(), most = std::numeric_limits<double>::infinity();
+        auto operator<=>(const Bound&) const = default;
+    };
+    std::vector<Bound> bounds{};
 
     // Whether it is a grant of `asking` (§5.2): an actor without a chain is a name, which `asking` or one of its
     // chain has, whoever started it; an actor with a chain is that one, which `asking` is or acts for.
@@ -50,7 +58,10 @@ struct Grant {
     // Whether less than each amount is used up (§5.12): `used` says of a unit how much, none: the system cannot tell,
     // past every amount.
     [[nodiscard]] bool affords(const std::function<std::optional<std::uint64_t>(std::string_view unit)>& used) const;
-    // Whether it names the verb: by its name or a prefix, and not by `*` alone (§5.14).
+    // Whether each value it bounds lies within (§5.16): `value` says what a request has under a name, none: the system
+    // cannot tell, outside every bound.
+    [[nodiscard]] bool bears(const std::function<std::optional<double>(std::string_view name)>& value) const;
+    // Whether it names the verb: by its name or a prefix, and not by `*` alone (§3.5, §5.14).
     [[nodiscard]] bool names(std::string_view verb) const;
     // Whether it lets nothing that `other` does not, whoever either is for (§9.3): a token goes from hand to hand so.
     [[nodiscard]] bool narrows(const Grant& other) const;
@@ -99,6 +110,8 @@ struct Context {
     // Whoever asks has read what came from outside, or was started by one that had (§5.14); and the system's model.
     bool  outside{false};
     Model model{Model::guarded};
+    // What the request has under a name (§5.16); none: it cannot tell.
+    std::function<std::optional<double>(std::string_view name)> value{};
 };
 
 // Whether `actor` is the system's owner, who alone gives grants (§5.4): nothing before it in a chain, and a person

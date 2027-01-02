@@ -11,8 +11,13 @@ constexpr std::array<std::string_view, 3> models{"guarded", "strict", "open"};
 
 // Whether a grant lets a request that was made after something from outside was read (§5.14).
 bool lets_outside(const Grant& g, const Verb& verb, const Context& context) {
-    if (!context.outside || !asks_first(verb.effect) || context.model == Model::open) return true;
+    if (!context.outside || !asks_first(verb) || context.model == Model::open) return true;
     return context.model == Model::guarded && g.names(verb.name);
+}
+
+// What is beyond the verb's effect and the grant's place, end and budget: its values, and its name where it must be named.
+bool lets_it(const Grant& g, const Verb& verb, const Context& context) {
+    return (!verb.named || g.names(verb.name)) && g.bears([&](std::string_view name) { return context.value ? context.value(name) : std::nullopt; });
 }
 
 bool affords(const Grant& g, std::size_t index, const Context& context) {
@@ -76,7 +81,7 @@ std::vector<std::size_t> run_by(const Verb& verb, const Actor& actor, bool prese
     const auto fits = [&](const Grant& g, std::size_t index) {
         const auto ran = index < context.ran.size() ? std::optional(context.ran[index]) : std::nullopt;
         return !g.answers && verb.effect <= g.effect && g.covers(verb.name) && g.reaches(context.place) && g.holds_at(context.now) && g.within(ran) &&
-               affords(g, index, context) && lets_outside(g, verb, context);
+               affords(g, index, context) && lets_it(g, verb, context) && lets_outside(g, verb, context);
     };
     let_by(actor, grants, fits, context.owner, used);
     return used;
@@ -92,7 +97,7 @@ std::vector<std::size_t> answer_by(const Verb& verb, const Actor& asking, const 
     const auto fits = [&](const Grant& g, std::size_t index) {
         const auto ran = index < context.ran.size() ? std::optional(context.ran[index]) : std::nullopt;
         return g.answers && g.answers_for(asking) && verb.effect <= g.effect && g.covers(verb.name) && g.reaches(context.place) &&
-               g.holds_at(context.now) && g.within(ran) && affords(g, index, context);
+               g.holds_at(context.now) && g.within(ran) && affords(g, index, context) && lets_it(g, verb, context);
     };
     let_by(answering, grants, fits, context.owner, used);
     return used;
@@ -133,6 +138,13 @@ bool Grant::affords(const std::function<std::optional<std::uint64_t>(std::string
     });
 }
 
+bool Grant::bears(const std::function<std::optional<double>(std::string_view)>& value) const {
+    return std::ranges::all_of(bounds, [&](const Bound& one) {
+        const auto has = value(one.name);
+        return has && *has >= one.least && *has <= one.most;    // what is no number is neither
+    });
+}
+
 bool Grant::names(std::string_view verb) const {
     return std::ranges::any_of(scope, [&](const std::string& s) { return s != "*" && (s.ends_with(".*") ? verb.starts_with(std::string_view(s).substr(0, s.size() - 1)) : s == verb); });
 }
@@ -148,7 +160,10 @@ bool Grant::narrows(const Grant& other) const {
     const auto spent  = [&](const auto& bound) {
         return std::ranges::any_of(spends, [&](const auto& own) { return own.first == bound.first && own.second <= bound.second; });
     };
-    return effect <= other.effect && std::ranges::all_of(scope, held) && placed() && (!other.until || (until && *until <= *other.until)) &&
+    const auto bounded = [&](const Bound& bound) {
+        return std::ranges::any_of(bounds, [&](const Bound& own) { return own.name == bound.name && own.least >= bound.least && own.most <= bound.most; });
+    };
+    return std::ranges::all_of(other.bounds, bounded) && effect <= other.effect && std::ranges::all_of(scope, held) && placed() && (!other.until || (until && *until <= *other.until)) &&
            (!other.runs || (runs && *runs <= *other.runs)) && answers == other.answers && std::ranges::all_of(other.spends, spent);
 }
 
@@ -183,6 +198,54 @@ std::optional<std::chrono::sys_seconds> parse_time(std::string_view text) {
     return std::chrono::sys_days{date} + std::chrono::hours{*hour} + std::chrono::minutes{*minute} + std::chrono::seconds{*second};
 }
 
+namespace {
+// A number as a bound writes it (§5.16): the shortest decimal that is that one, without an exponent; empty: infinite.
+std::string decimal(double value) {
+    if (!std::isfinite(value)) return {};
+    std::array<char, 400> text{};
+    const auto [end, error] = std::to_chars(text.data(), text.data() + text.size(), value, std::chars_format::fixed);
+    return {text.data(), end};
+}
+std::optional<double> parse_decimal(std::string_view text) {
+    const auto digits = text.substr(text.starts_with('-') ? 1 : 0);
+    const auto point = digits.find('.');
+    const auto all = [](std::string_view part) { return !part.empty() && std::ranges::all_of(part, [](char c) { return c >= '0' && c <= '9'; }); };
+    if (!all(digits.substr(0, point)) || (point != std::string_view::npos && !all(digits.substr(point + 1)))) return std::nullopt;
+    double value = 0;
+    const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), value, std::chars_format::fixed);
+    return error == std::errc{} && end == text.data() + text.size() ? std::optional(value) : std::nullopt;
+}
+// `<name>:<least>..<most>,…`, each name once: sorted by name.
+std::optional<std::vector<Grant::Bound>> parse_bounds(std::string_view text) {
+    std::vector<Grant::Bound> out;
+    for (;;) {
+        const auto comma = text.find(',');
+        const auto one = text.substr(0, comma);
+        const auto colon = one.find(':');
+        if (colon == std::string_view::npos) return std::nullopt;
+        const auto name = one.substr(0, colon), rest = one.substr(colon + 1);
+        const auto to = rest.find("..");
+        const bool word = !name.empty() && name.front() != '.' && name.back() != '.' && !name.contains("..") && std::ranges::all_of(name, [](char c) {
+            return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == '_' || c == '.';
+        });
+        if (!word || to == std::string_view::npos || rest.size() == 2 || std::ranges::contains(out, name, &Grant::Bound::name)) return std::nullopt;
+        Grant::Bound bound{.name = std::string(name)};
+        for (const auto& [end, into] : {std::pair{rest.substr(0, to), &bound.least}, {rest.substr(to + 2), &bound.most}}) {
+            if (end.empty()) continue;
+            const auto value = parse_decimal(end);
+            if (!value) return std::nullopt;
+            *into = *value;
+        }
+        if (bound.least > bound.most) return std::nullopt;    // nothing lies there
+        out.push_back(std::move(bound));
+        if (comma == std::string_view::npos) break;
+        text.remove_prefix(comma + 1);
+    }
+    std::ranges::sort(out, {}, &Grant::Bound::name);
+    return out;
+}
+}  // namespace
+
 std::string format(const Grant& g) {
     std::string out = std::format("{}={}", format(g.actor), name(g.effect));
     if (!(g.scope.size() == 1 && g.scope[0] == "*"))
@@ -198,6 +261,8 @@ std::string format(const Grant& g) {
     if (g.runs) out += std::format("|runs={}", *g.runs);
     if (g.answers) out += "|answers=" + *g.answers;
     for (std::size_t i = 0; i < g.spends.size(); ++i) out += std::format("{}{}:{}", i ? "," : "|spends=", g.spends[i].first, g.spends[i].second);
+    for (std::size_t i = 0; i < g.bounds.size(); ++i)
+        out += std::format("{}{}:{}..{}", i ? "," : "|within=", g.bounds[i].name, decimal(g.bounds[i].least), decimal(g.bounds[i].most));
     return out;
 }
 
@@ -248,6 +313,7 @@ std::optional<Grant> parse_grant(std::string_view text) {
     std::optional<std::uint32_t> runs;
     std::optional<std::string> answers;
     std::vector<std::pair<std::string, std::uint64_t>> spends;
+    std::vector<Grant::Bound> bounds;
     if (const auto bar = text.find('|'); bar != std::string_view::npos) {
         for (auto terms = text.substr(bar + 1);;) {
             const auto next = terms.find('|');
@@ -265,6 +331,10 @@ std::optional<Grant> parse_grant(std::string_view text) {
                 auto read = parse_spends(value);
                 if (!read) return std::nullopt;
                 spends = std::move(*read);
+            } else if (key == "within" && bounds.empty()) {
+                auto read = parse_bounds(value);
+                if (!read) return std::nullopt;
+                bounds = std::move(*read);
             } else if (key == "answers" && !answers) {
                 // `*`, or an actor in short form: a kind and a name, nothing it acts for (§5.9).
                 const auto named = value == "*" ? std::nullopt : parse(value);
@@ -300,7 +370,7 @@ std::optional<Grant> parse_grant(std::string_view text) {
     auto actor = parse(text.substr(0, eq));
     auto effect = parse_effect(rest.substr(0, at));
     if (!actor || !effect) return std::nullopt;
-    Grant g{std::move(*actor), *effect, {}, std::move(places), until, runs, std::move(answers), std::move(spends)};
+    Grant g{std::move(*actor), *effect, {}, std::move(places), until, runs, std::move(answers), std::move(spends), std::move(bounds)};
     if (at == std::string_view::npos) {
         g.scope = {"*"};
         return g;
@@ -343,7 +413,7 @@ Decision decide(const Verb& verb, const Actor& actor, bool present, const Cap& c
     if (present && actor.kind == Kind::person) return asks_first(verb.effect) ? Decision::ask : Decision::run;
     if (!cap.allows(verb.effect) || verb.person) return Decision::refuse;
     if (granted_by(verb, actor, present, cap, grants, context)) return Decision::run;
-    return asks_first(verb.effect) ? Decision::ask : Decision::run;
+    return asks_first(verb) ? Decision::ask : Decision::run;
 }
 
 Decision decide(const Verb& verb, const Actor& actor, bool present, const Cap& cap, std::span<const Grant> grants,

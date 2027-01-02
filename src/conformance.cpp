@@ -38,7 +38,7 @@ Report check(std::span<const Verb> verbs) {
         for (const std::string& a : v.answers)
             hold(std::ranges::any_of(v.options, [&](const Param& p) { return p.name == a; }),
                  std::format("7.5 {}: its answer {} is one of its options", v.name, a));
-        if (asks_first(v.effect) && !v.stops)
+        if (asks_first(v) && !v.stops)
             hold(!v.answers.empty(),
                  std::format("7.6 {}: a verb that asks first ({}) names the option that answers", v.name, name(v.effect)));
         if (v.stops) hold(!v.person, std::format("7.9 {}: a verb that only stops is not the person's own", v.name));
@@ -78,9 +78,9 @@ Report check_delegation(std::span<const Verb> verbs, const Actor& actor, std::sp
     Report r;
     const Holder hold{r};
     for (const Verb& v : verbs) {
-        if (!asks_first(v.effect) || v.stops) continue;
+        if (!asks_first(v) || v.stops) continue;
         for (Actor link = actor; !link.via.empty();) {
-            if (std::ranges::any_of(grants, [&](const Grant& g) { return !g.answers && g.actor == link && g.covers(v.name) && v.effect <= g.effect; })) break;
+            if (std::ranges::any_of(grants, [&](const Grant& g) { return !g.answers && g.actor == link && g.covers(v.name) && (!v.named || g.names(v.name)) && v.effect <= g.effect; })) break;
             auto from = parse(link.via.back());
             if (!from) break;
             from->via.assign(link.via.begin(), link.via.end() - 1);

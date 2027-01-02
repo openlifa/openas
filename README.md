@@ -8,7 +8,7 @@ specification, and its rules as C++ modules. Used by [openmui](https://github.co
 [Luban OS](https://github.com/luban-os/luban).
 
 [![CI](https://github.com/openlifa/openas/actions/workflows/ci.yml/badge.svg?event=pull_request)](https://github.com/openlifa/openas/actions/workflows/ci.yml)
-[![spec](https://img.shields.io/badge/spec-0.5%20draft-blue)](SPEC.md)
+[![spec](https://img.shields.io/badge/spec-0.6%20draft-blue)](SPEC.md)
 [![mcpp-index](https://img.shields.io/badge/mcpp--index-openlifa.openas%200.4.0-orange)](https://github.com/mcpplibs/mcpp-index)
 [![code](https://img.shields.io/badge/code-Apache--2.0-green)](LICENSE)
 [![text](https://img.shields.io/badge/text-CC%20BY--SA%204.0-lightgrey)](LICENSE-SPEC)
